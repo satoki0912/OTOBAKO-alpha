@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "おとばこα 音楽プレーヤー",
+  "short_name": "おとばこα",
+  "description": "スケートの曲かけのための、オフラインで使える音楽プレーヤー",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e3edf4",
+  "theme_color": "#e3edf4",
+  "lang": "ja",
+  "icons": [
+    { "src": "icon-note-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-note-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-note-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,1173 @@
+// おとばこα 画面
+'use strict';
+
+/* ========== 道具 ========== */
+const el = (cls, html) => { const d = document.createElement('div'); d.className = cls; if (html != null) d.innerHTML = html; return d; };
+const pad2 = n => String(n).padStart(2, '0');
+const norm = x => String(x || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s+/g, '');
+const pgTag = p => p ? `<span class="pg ${p}">${p}</span>` : '';
+const clubTag = c => c ? `<span class="club">${esc(c)}</span>` : '';
+// 「さくら_FP_白鳥の湖」のような曲名から、すぐ横に出ている名前と FP/SP を除いて「白鳥の湖」と見せる(保存している曲名は変えない)
+function songName(tr, s) {
+  if (!tr) return ''; if (!s?.name) return tr.title;
+  const sep = '[\\s_\\-‐–—・、,.()()\\[\\]「」【】]', parts = tr.title.split(new RegExp(sep + '+')).filter(Boolean), nm = s.name.split(/[\s ]+/).map(norm);
+  const drop = x => { const n = norm(x); return n === norm(s.name) || nm.includes(n) || /^(fp|sp|fs|free|short|ふりー|しょーと)$/.test(n); };
+  let a = 0, b = parts.length; while (a < b && drop(parts[a])) a++; while (b > a && drop(parts[b - 1])) b--;
+  if (a === b || (!a && b === parts.length)) return tr.title;
+  const from = tr.title.indexOf(parts[a], parts.slice(0, a).reduce((p, x) => tr.title.indexOf(x, p) + x.length, 0)), end = b === parts.length ? tr.title.length : tr.title.lastIndexOf(parts[b - 1]) + parts[b - 1].length;
+  return tr.title.slice(from, end).trim() || tr.title;
+}
+const wide = () => innerWidth >= 900;
+const entName = e => isSk(e) ? skById(e.slice(2))?.name || t('deletedSk') : byId(e)?.title || t('deletedSong');
+document.querySelectorAll('[data-ic]').forEach(e => e.insertAdjacentHTML('afterbegin', ic(e.dataset.ic)));
+
+/* 知らせ(ボタンを1つ付けられる) */
+let toastEl = null, toastT = null;
+function toast(msg, ms = 2400, act) {
+  if (!toastEl) { toastEl = el('toast'); toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
+  toastEl.innerHTML = `<span></span>${act ? `<button>${esc(act.label)}</button>` : ''}`;
+  toastEl.firstChild.textContent = msg;
+  if (act) toastEl.querySelector('button').onclick = () => { hide(); act.run(); };
+  const hide = () => toastEl.classList.remove('on');
+  toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(hide, act ? Math.max(ms, 6000) : ms);
+}
+
+/* 重ねて出す画面。閉じるときは閉じるボタン・外側・Esc */
+const layers = [];
+function openLayer(cls, html, opt = {}) {
+  const back = el('back ' + (opt.back || '')), box = el(cls, html), from = document.activeElement;
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.tabIndex = -1;
+  back.appendChild(box); document.body.appendChild(back);
+  const L0 = {back, box, close(v) {
+    const i = layers.indexOf(L0); if (i < 0) return; layers.splice(i, 1); back.remove();
+    opt.onClose?.(v); try { from?.focus?.({preventScroll: true}); } catch {}
+  }};
+  layers.push(L0);
+  back.addEventListener('pointerdown', e => { if (e.target === back) back.dataset.d = '1'; });
+  back.addEventListener('click', e => { if ((e.target === back && back.dataset.d) || e.target.closest('[data-x]')) L0.close(); delete back.dataset.d; });
+  (box.querySelector('[autofocus]') || box).focus({preventScroll: true});
+  return L0;
+}
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || keyCap || !layers.length || document.querySelector('.obo-back')) return;
+  e.preventDefault(); e.stopPropagation(); layers[layers.length - 1].close();
+}, true);
+const sheetHtml = (title, body, foot) => `<div class="sh"><h2>${esc(title)}</h2><button class="ib" data-x aria-label="${esc(t('close'))}">${ic('x')}</button></div><div class="sb">${body}</div>${foot ? `<div class="sf">${foot}</div>` : ''}`;
+function openSheet(title, body, opt = {}) { return openLayer('sheet ' + (opt.cls || ''), sheetHtml(title, body, opt.foot), opt); }
+
+/* 確認と文字入力 */
+function askBox(msg, o = {}) {
+  return new Promise(res => {
+    const L1 = openLayer('ask', `<p>${esc(msg).replace(/\n/g, '<br>')}</p><div class="sf"><button class="q" data-x>${esc(o.no || t('a.cancel'))}</button><button class="pri" data-ok autofocus>${esc(o.ok || 'OK')}</button></div>`, {back: 'mid', onClose: v => res(v === true)});
+    L1.box.querySelector('[data-ok]').onclick = () => L1.close(true);
+  });
+}
+function askText(title, val = '', o = {}) {
+  return new Promise(res => {
+    const L1 = openLayer('ask', `<label class="fld"><span>${esc(title)}</span><input type="text" autofocus ${o.list ? `list="${o.list}"` : ''}></label><div class="sf"><button class="q" data-x>${t('a.cancel')}</button><button class="pri" data-ok>${esc(o.ok || t('a.save'))}</button></div>`, {back: 'mid', onClose: v => res(typeof v === 'string' ? v : null)});
+    const i = L1.box.querySelector('input'); i.value = val; i.select();
+    const ok = () => { const v = i.value.trim(); if (v) L1.close(v); };
+    L1.box.querySelector('[data-ok]').onclick = ok;
+    i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) ok(); };
+  });
+}
+
+/* 小さな吹き出し(メニュー) */
+let pop = null, popFrom = null;
+function closePop() { if (!pop) return; pop.remove(); pop = null; popFrom?.setAttribute('aria-expanded', 'false'); popFrom = null; removeEventListener('pointerdown', popOut, true); }
+function popOut(e) { if (pop && !pop.contains(e.target) && !popFrom?.contains(e.target)) closePop(); }
+function openPop(anchor, html, bind, cls = '') {
+  if (pop && popFrom === anchor) { closePop(); return null; }
+  closePop();
+  pop = el('pop ' + cls, html); popFrom = anchor; document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 < innerWidth / 2 ? r.left : r.right - w)) + 'px';
+  pop.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  anchor.setAttribute('aria-expanded', 'true'); bind?.(pop);
+  setTimeout(() => addEventListener('pointerdown', popOut, true), 0);
+  return pop;
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { e.stopPropagation(); closePop(); } }, true);
+// items: [{ic,label,sub,on,run} | '-' | {head}]
+function openMenu(anchor, items) {
+  items = items.filter(Boolean);
+  openPop(anchor, items.map((m, i) => m === '-' ? '<hr>' : m.head ? `<h5>${esc(m.head)}</h5>` : `<button data-i="${i}" class="mi${m.on ? ' on' : ''}" ${m.off ? 'disabled' : ''}>${m.ic ? ic(m.ic) : '<i class="i"></i>'}<span>${esc(m.label)}${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</span>${m.on ? ic('check') : ''}</button>`).join(''), p => {
+    p.setAttribute('role', 'menu');
+    p.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; closePop(); items[+b.dataset.i].run(); };
+  }, 'menu');
+}
+
+/* 一覧から1つ選ぶ。items:[{v,label,sub,group}] extra:先頭に出す選択肢 */
+function openPicker(title, items, o = {}) {
+  return new Promise(res => {
+    const L1 = openLayer('sheet pick', sheetHtml(title, `<label class="find"><span>${ic('search')}</span><input type="search" ${wide() ? 'autofocus' : ''} placeholder="${esc(t('osel.search'))}"></label><div class="pl"></div>`), {onClose: v => res(v && 'v' in v ? v.v : undefined)});
+    const q = L1.box.querySelector('input'), list = L1.box.querySelector('.pl');
+    const row = (x, k) => `<button data-k="${k}" class="pr${x.v === o.cur ? ' on' : ''}${x.act ? ' act' : ''}"><span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.v === o.cur ? ic('check') : ''}</button>`;
+    const all = [...(o.extra || []).map(x => ({...x, act: true})), ...items];
+    const draw = () => {
+      const f = norm(q.value); let h = '', g = null;
+      all.forEach((x, k) => {
+        if (f && !x.act && !norm(x.label + ' ' + (x.sub || '') + ' ' + (x.group || '')).includes(f)) return;
+        if (!x.act && x.group != null && x.group !== g) { g = x.group; h += `<h5>${esc(g)}</h5>`; }
+        h += row(x, k);
+      });
+      list.innerHTML = h || `<p class="none">${t('osel.none')}</p>`;
+    };
+    q.oninput = draw; draw();
+    q.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { const b = list.querySelector('.pr:not(.act)') || list.querySelector('.pr'); if (b && q.value) b.click(); } };
+    list.onclick = e => { const b = e.target.closest('[data-k]'); if (b) L1.close({v: all[+b.dataset.k].v}); };
+    list.querySelector('.on')?.scrollIntoView({block: 'center'});
+  });
+}
+const pickTrack = (title, o = {}) => {
+  const out = [];
+  for (const c of [...new Set(tracks.flatMap(catsOf))].sort(catCmp)) for (const x of tracks) if (catsOf(x).includes(c)) out.push({v: x.id, label: x.title, sub: [fmt(tLen(x)), ownersOf(x.id).join('、')].filter(Boolean).join('  '), group: catLabel(c)});
+  return openPicker(title, out, o);
+};
+const pickSkater = (title, o = {}) => openPicker(title, skaters.map(s => ({v: s.id, label: s.name, sub: s.club})), o);
+
+function guard() { if (locked()) { toast(t('prac.locked')); return true; } return false; }
+
+/* ========== 画面の切り替え ========== */
+let view = 'rink';
+function setView(v) {
+  if (locked() && v !== 'rink' && v !== 'order') { toast(t('prac.locked')); return; }
+  if (wide() && v === 'order') v = 'rink';
+  view = v; document.body.dataset.view = v;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'songs' || v === 'sk') { libView = v; put('kv', v, 'libView').catch(() => {}); $('q').value = libQ[v]; renderLibHead(); renderLib(); renderSk(); }
+  renderPl(); renderStage(); requestAnimationFrame(() => { sizeRink(); marquee(); });
+}
+$('nav').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
+$('mini').onclick = () => setView('rink');
+addEventListener('resize', () => { if (wide() && view === 'order') setView('rink'); sizeRink(); marquee(); });
+new ResizeObserver(() => sizeRink()).observe($('rink'));
+const libOpen = () => view === 'songs' || view === 'sk';
+
+function applyLook() {
+  const h = document.documentElement.dataset; h.mode = S.mode; h.fs = S.fs; h.den = S.den; $('clock').hidden = !S.clock;
+}
+function renderAll() { renderLibHead(); renderLib(); renderSk(); renderPl(); renderStage(); }
+
+/* ========== リンク(いま流れている人)==========
+   画面の枠をリンクのフェンスに見立て、曲の進みがフェンスを1周する */
+function sizeRink() {
+  const r = $('rink').getBoundingClientRect(); if (!r.width) return;
+  const p = 7, w = r.width - p * 2, h = r.height - p * 2, R = Math.min(h * 0.3, w * 0.3, 150), cx = p + w / 2;
+  const d = `M${cx} ${p}H${p + w - R}a${R} ${R} 0 0 1 ${R} ${R}V${p + h - R}a${R} ${R} 0 0 1 ${-R} ${R}H${p + R}a${R} ${R} 0 0 1 ${-R} ${-R}V${p + R}a${R} ${R} 0 0 1 ${R} ${-R}Z`;
+  $('boards').setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
+  for (const id of ['bdT', 'bdP']) { $(id).setAttribute('d', d); $(id).setAttribute('pathLength', '1000'); }
+  $('rink').style.setProperty('--rr', (R + p) + 'px');
+  // 氷に残ったトレース(飾り。1度だけ描く)
+  const s = Math.min(w, h * 1.7) / 1000, X = cx, Y = p + h / 2;
+  $('etch').setAttribute('transform', `translate(${X} ${Y}) scale(${s})`);
+  if (!$('etch').childElementCount) {
+    let a = ''; const loop = (r0, k, ph) => { let q = ''; for (let i = 0; i <= 220; i++) { const u = i / 220 * Math.PI * 2, rr = r0 * Math.sin(u) ; const x = Math.cos(u * k + ph) * (430 + rr * .22), y = Math.sin(u * 2 * k + ph) * 150 + Math.sin(u * 3 + ph) * r0 * .28; q += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); } return `<path d="${q}"/>`; };
+    a += loop(170, 1, 0) + loop(130, 1, .06) + loop(210, 1, .13);
+    $('etch').innerHTML = a;
+  }
+  fitName();
+}
+function fitName() {
+  const n = $('now').querySelector('.nn'); if (!n) return;
+  n.style.fontSize = '';
+  const max = parseFloat(getComputedStyle(n).fontSize), w = n.scrollWidth, cw = n.clientWidth;
+  if (w > cw) n.style.fontSize = Math.max(26, Math.floor(max * cw / w)) + 'px';
+}
+function entView(e, prog) {
+  if (isSk(e)) { const s = skById(e.slice(2)), pk = skPick(s, prog), x = byId(pk.tid); return {name: s?.name || t('deletedSk'), club: s?.club || '', pg: pk.prog, song: x ? songName(x, s) : t('noSong'), tr: x}; }
+  const x = byId(e); return {name: x ? x.title : t('deletedSong'), club: '', pg: null, song: x && x.cats.length ? catText(x) : '', tr: x};
+}
+let old = null; // 前のαに残っているデータ
+function renderStage() {
+  const now = $('now'), after = $('after'), p = curP(), empty = !tracks.length && !skaters.length;
+  setPP();
+  if (empty) {
+    now.className = 'first'; after.innerHTML = ''; $('rink').dataset.pg = ''; $('stage').classList.add('solo');
+    now.innerHTML = `<h1>${t('a.firstT')}</h1><p>${t('a.firstD')}</p><div class="fb"><button class="pri big" data-a="files">${ic('add')}${t('a.impFiles')}</button>
+      <button class="q big" data-a="restore">${ic('backup')}${t('a.fromBackup')}</button></div><p class="bkmsg" id="bkMsg" aria-live="polite"></p><div class="bkprog" id="bkProgW" hidden><i class="bkbar"><i id="bkBar"></i></i></div>`;
+    return;
+  }
+  let up = upcoming(3), cur = null, lab = '', idle = false;
+  const cp = ctx?.type === 'pl' ? pls.find(x => x.id === ctx.id) : null;
+  if (qi >= 0 && queue[qi] != null) cur = {e: queue[qi], prog: cp?.prog || 'FP', round: cp?.round || 1, i: qi, pl: cp};
+  else if (p?.ids.length) { cur = {e: p.ids[0], prog: p.prog || 'FP', round: p.round || 1, i: 0, pl: p}; idle = true; up = p.ids.slice(1, 3).map(e => ({e, prog: p.prog || 'FP', round: p.round || 1})); }
+  if (!cur) {
+    now.className = 'first'; after.innerHTML = ''; $('rink').dataset.pg = ''; $('stage').classList.add('solo');
+    now.innerHTML = `<h1>${t('a.noOrderT')}</h1><p>${t('a.noOrderD')}</p><div class="fb"><button class="pri big" data-a="sk">${ic('person')}${t('a.pickSk')}</button><button class="q big" data-a="songs">${ic('note')}${t('a.pickSong')}</button></div>`;
+    return;
+  }
+  // 曲間のあいだは、次に流れる人をリンクに上げておく
+  if (gapT && up.length) { const n = up.shift(); cur = {...n, pl: cp}; lab = t('nextSoon'); }
+  const v = entView(cur.e, cur.prog), n = cur.pl ? cycleEnd(cur.pl) : queue.length;
+  if (!lab) lab = cdT ? t('a.starting') : idle || (au.paused && au.currentTime <= trS(v.tr) + 0.5) ? t('a.ready') : au.paused ? t('a.paused') : t('a.playing');
+  $('rink').dataset.pg = v.pg || ''; $('stage').classList.toggle('solo', !S.nextBig);
+  now.className = cdT ? 'cd' : '';
+  now.innerHTML = `<div class="ns"><span class="st">${lab}</span>${cur.pl ? `<span>${t('roundN', {n: cur.round})}</span>` : ''}<span>${t('a.posOf', {n: cur.i + 1, m: n})}</span></div>
+    ${cdT ? `<div class="cdn n" role="status">${cdLeft}</div>` : ''}<div class="nn">${esc(v.name)}</div>
+    <div class="nm">${pgTag(v.pg)}<em>${esc(v.song)}</em>${clubTag(v.club)}</div>
+    <div class="nr"><b class="n" id="nRest"></b><span id="nRestL"></span></div>`;
+  after.innerHTML = !S.nextBig ? '' : up.length ? up.slice(0, 2).map((u, k) => {
+    const w = entView(u.e, u.prog);
+    return `<div class="af a${k}"><span class="al">${k ? t('a.then') : t('nextLabel')}</span><div class="ab"><b>${esc(w.name)}</b><div class="am">${pgTag(w.pg)}<em>${esc(w.song)}</em>${u.wrap && ctx?.type === 'pl' ? `<span class="wr">${t('roundN', {n: u.round})}</span>` : ''}</div></div></div>`;
+  }).join('') : `<div class="af a0"><span class="al">${t('nextLabel')}</span><div class="ab"><b class="dim">${t('a.lastOne')}</b></div></div>`;
+  fitName(); uiTime();
+  $('mini').innerHTML = `${pgTag(v.pg)}<b>${esc(v.name)}</b>`;
+}
+const updNextBar = () => renderStage();
+$('now').onclick = e => {
+  const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+  if (a === 'files') $('fFiles').click();
+  if (a === 'restore') { bkMode = 'restore'; $('fBk').click(); }
+  if (a === 'sk' || a === 'songs') setView(a);
+};
+function updateNp() {
+  const e = qi >= 0 ? queue[qi] : null;
+  if (e != null) { const v = entView(e, progOf(ctxPl())); document.title = `${v.name}${v.pg ? ' ' + v.pg : ''} - ${t('appName')}`; }
+  else document.title = t('appName');
+  renderStage();
+}
+
+/* 進み具合(再生中は1秒に数回よばれるので軽く) */
+let seeking = false, lastP = 0;
+function uiTime() {
+  const tr = byId(nowTid()), s0 = trS(tr), end = curEndAt(), cur = au.currentTime || 0, live = !!curUrl && !gapT;
+  const prog = live && end > s0 ? Math.max(0, Math.min(1, (cur - s0) / (end - s0))) : 0;
+  const b = $('bdP'); b.classList.toggle('jump', Math.abs(prog - lastP) > 0.03); lastP = prog;
+  b.style.strokeDasharray = `${prog * 1000} 1000`; b.style.opacity = prog > 0.001 ? 1 : 0;
+  if (!seeking) { $('tCur').textContent = fmt(cur); if (au.duration) { $('seek').value = cur / au.duration * 1000; fill($('seek')); } }
+  $('tDur').textContent = fmt(au.duration);
+  const r = $('nRest'); if (!r) return;
+  if (gapT) { r.textContent = Math.max(0, Math.ceil((gapEnd - Date.now()) / 1000)); $('nRestL').textContent = t('a.secTo'); }
+  else if (live && qi >= 0) { r.textContent = fmt(Math.max(0, end - cur)); $('nRestL').textContent = t('a.left'); }
+  else { const p = curP(); r.textContent = p?.ids.length ? fmt(entryDur(p.ids[0], p.id)) : ''; $('nRestL').textContent = t('a.length'); }
+}
+setInterval(() => { if (gapT) uiTime(); }, 250);
+function curEndAt() { // 今の曲がどこで終わるか(秒)
+  const tr = byId(nowTid()); if (!tr) return au.duration || 0;
+  const full = au.duration || tr.dur || 0; let end = full - trE(tr);
+  if (limit) end = Math.min(end, trS(tr) + limit);
+  return end;
+}
+
+/* ========== 下の操作 ========== */
+function setPP() {
+  const on = !!cdT || !au.paused;
+  $('bPP').innerHTML = `${ic(on ? 'pause' : 'play')}<span class="lb">${cdT ? t('prac.cancelCd') : on ? t('prac.pause') : t('prac.play')}</span>`;
+  $('bPP').classList.toggle('on', on); document.body.classList.toggle('playing', on);
+}
+const withConfirm = (btn, fn) => { if (pracOn) tapConfirm(btn, () => { snap(); fn(); }); else fn(); };
+$('bPP').onclick = () => { toggle(); renderStage(); };
+$('bNext').onclick = () => withConfirm($('bNext'), goNext);
+$('bPrev').onclick = () => withConfirm($('bPrev'), goPrev);
+$('bStop').onclick = () => { emergencyStop(); renderStage(); };
+au.addEventListener('emptied', () => setPP());
+$('seek').oninput = () => { seeking = true; fill($('seek')); $('tCur').textContent = fmt($('seek').value / 1000 * (au.duration || 0)); };
+$('seek').onchange = () => { seeking = false; seekTo($('seek').value / 1000 * (au.duration || 0)); };
+$('vol').oninput = () => setVol(+$('vol').value);
+function uiVol() { $('vol').value = volume; fill($('vol')); }
+$('pwGo').onclick = resumeFromWarn; $('pwX').onclick = hidePlayWarn;
+function uiGaps() {
+  $('bTune').innerHTML = `${ic('tune')}<span><small>${t('gap')}</small><b>${secTxt(gap)}</b></span><span><small>${t('limit')}</small><b>${limTxt(limit)}</b></span>${shuffle ? ic('shuffle') : ''}${repeat ? ic(repeat === 2 ? 'repeat1' : 'repeat') : ''}`;
+}
+const stepper = (k, v) => `<span class="stp"><button data-s="${k}-" aria-label="−">−</button><b>${v}</b><button data-s="${k}+" aria-label="＋">+</button></span>`;
+$('bTune').onclick = () => {
+  const body = () => `<div class="tr"><span>${t('gap')}<small>${t('gapT')}</small></span>${stepper('g', secTxt(gap))}</div>
+    <div class="tr"><span>${t('limit')}<small>${t('a.limitD')}</small></span>${stepper('l', limTxt(limit))}</div>
+    <div class="tr"><span>${t('set.autoNext')}</span>${swHtml('autoNext')}</div>
+    <div class="tr"><span>${t('shuffle')}</span><button class="sw${shuffle ? ' on' : ''}" data-s="sh" role="switch" aria-checked="${shuffle}" aria-label="${t('shuffle')}"><i></i></button></div>
+    <div class="tr"><span>${t('a.repeat')}</span><span class="seg">${[0, 1, 2].map(i => `<button data-s="r${i}" class="${repeat === i ? 'on' : ''}">${t('a.rep' + i)}</button>`).join('')}</span></div>`;
+  openPop($('bTune'), body(), p => {
+    p.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return; const s = b.dataset.s;
+      if (b.dataset.sw) { S.autoNext = !S.autoNext; saveS(); renderStage(); }
+      else if (s === 'g-') setGap(gap - 0.5); else if (s === 'g+') setGap(gap + 0.5);
+      else if (s === 'l-') stepLimit(-1); else if (s === 'l+') stepLimit(1);
+      else if (s === 'sh') setShuffle(!shuffle); else if (s?.[0] === 'r') setRepeat(+s[1]);
+      p.innerHTML = body();
+    };
+  }, 'tunep');
+};
+
+/* ========== 「おとばこ」と行き来したとき ========== */
+const shareNote = () => hasOrig() ? '\n\n' + t('a.sharedDel') : '';
+function afterSync() { dropUndo(); for (const [set, get] of [[sel, byId], [skSel, skById]]) for (const x of [...set]) if (!get(x)) set.delete(x); pruneQueue(); if (qi >= 0 && curUrl && au.paused && !gapT && !wantPlay && au.currentTime < 1) playAt(qi, false); renderAll(); updateNp(); storage(); }
+// 読み直しの最中なら待つ。並びが変わっていたら、番号がずれるのでその操作はやめて知らせる
+async function changedNow() { if (syncP && await syncP) { toast(t('a.synced'), 3500); return true; } return false; }
+const syncSoon = () => { if (!document.hidden && !dg) syncShared().then(c => { if (c) toast(t('a.synced'), 3500); }); };
+addEventListener('focus', syncSoon); document.addEventListener('visibilitychange', syncSoon);
+async function oldAdd(now) {
+  if (guard()) return; const l = await storageLevel();
+  if (l && l.free < (old?.size || 0) * 1.1 && !(await askBox(t('bk.space', {d: bkMB(old.size)})))) return;
+  if (await oldMerge()) { old = await oldInfo(); renderSetBody(); }
+}
+async function oldDel() { if (guard() || !(await askBox(t(old?.any ? 'a.oldDelQ2' : 'a.oldDelQ'), {ok: t('a.del')}))) return; await oldDrop(); old = null; renderSetBody(); storage(); toast(t('a.oldDeleted')); }
+
+/* ========== 順番(右の一覧) ========== */
+async function newPl(name) {
+  const p = {id: uid(), name, ids: [], prog: 'FP', round: 1, cycle: 0};
+  pls.push(p); await put('playlists', p); await selectPl(p.id); return p;
+}
+async function selectPl(id) { curPl = id; insAt = null; plSelSet.clear(); undoBtn(); await put('kv', curPl, 'curPl'); renderPl(); renderStage(); }
+async function setProg(pg) {
+  const p = curP(); if (!p || p.prog === pg) return;
+  await patchPl(p, {prog: pg}); renderPl(); updateNp(); logOp(t('op.prog', {p: pg})); toast(t('progSet', {p: pg}));
+}
+async function nextRound(p) {
+  await patchPl(p, {round: (p.round || 1) + 1, prog: (p.prog || 'FP') === 'FP' ? 'SP' : 'FP'}); logOp(t('op.round', {n: p.round, p: p.prog})); toast(t('roundNext', {n: p.round, p: p.prog}));
+}
+async function setCycle(n) {
+  const p = curP(); if (!p) return;
+  p.cycle = n >= p.ids.length || n <= 0 ? 0 : n; await put('playlists', p);
+  if (shuffle && ctxPl() === p.id) makeOrder(); renderPl(); renderStage(); toast(p.cycle ? t('cycleSet', {n: p.cycle}) : t('cycleAll'));
+}
+const entryDur = (e, plId) => effDur(tLen(byId(resolve(e, plId))));
+// いまから何秒後に始まるか。{at:[秒|null], end:秒, total:秒, playing}
+function plan(p) {
+  const ce = cycleEnd(p), playing = ctxPl() === p.id && qi >= 0 && !shuffle, at = [], cum = []; let c = 0, total = 0;
+  p.ids.forEach((e, i) => { const d = entryDur(e, p.id); c += d + (i ? gap : 0); cum.push(c); if (i < ce) total = c; });
+  let x = 0, from = 0;
+  if (playing) { from = qi + 1; x = gapT ? Math.max(0, (gapEnd - Date.now()) / 1000) : Math.max(0, curEndAt() - (au.currentTime || 0)) + gap; for (let i = 0; i <= qi; i++) at.push(null); }
+  let end = playing ? Math.max(0, x - gap) : 0;
+  const ends = []; if (playing) ends[qi] = end;
+  for (let i = from; i < p.ids.length; i++) { at.push(x); x += entryDur(p.ids[i], p.id); ends[i] = x; if (i < ce) end = x; x += gap; }
+  return {at, cum, end, ends, total, playing, ce};
+}
+let lastNow = ''; let insAt = null; // 追加する場所(null は最後)
+function renderPl() {
+  if (dg?.on) return;
+  const p = curP(), list = $('ordList');
+  $('plName').querySelector('b').textContent = p ? p.name : t('a.noPlName');
+  const prog = p?.prog || 'FP';
+  [...$('progSeg').children].forEach(b => b.classList.toggle('on', b.dataset.p === prog));
+  $('rndN').textContent = t('roundN', {n: p?.round || 1}); $('rndRow').hidden = !p?.ids.length;
+  for (const i of [...plSelSet]) if (!p || i >= p.ids.length) plSelSet.delete(i);
+  if (!p || !p.ids.length) { list.innerHTML = `<div class="empty"><p>${libOpen() ? t('a.emptyOrdLib') : t('a.emptyOrd')}</p></div>`; $('cSum').textContent = ''; ordBar(); return; }
+  if (insAt != null && insAt >= p.ids.length) insAt = null;
+  const ce = cycleEnd(p), playing = ctxPl() === p.id ? qi : -1, showIns = libOpen() && !locked(), top = list.scrollTop;
+  const marker = i => showIns && (insAt == null ? p.ids.length : insAt) === i ? `<div class="ins on"><span>${t('a.insHere')}</span></div>` : showIns ? `<button class="ins" data-ins="${i}" aria-label="${t('a.insHere')}"></button>` : '';
+  list.innerHTML = p.ids.map((e, i) => {
+    const v = entView(e, prog);
+    return `${i === ce && ce < p.ids.length ? `<div class="cyc"><span>${t('a.cycLine', {n: ce})}</span><button data-cyc>${t('a.cycOff')}</button></div>` : ''}${marker(i)}<div class="oi${i === playing ? ' now' : ''}${playing >= 0 && i < playing && !shuffle ? ' done' : ''}${i >= ce ? ' offc' : ''}${plSelSet.has(i) ? ' sel' : ''}${v.tr ? '' : ' bad'}" data-i="${i}" role="option" aria-selected="${plSelSet.has(i)}" tabindex="0">
+      <span class="on n">${i === playing ? ic(au.paused ? 'pause' : 'play') : i + 1}</span>
+      <div class="om"><div class="ot">${esc(v.name)}${clubTag(v.club)}</div><div class="os">${pgTag(v.pg)}<em>${esc(v.tr || !isSk(e) ? v.song : t('noSongReg'))}</em></div></div>
+      <div class="oq"><b class="n" data-at></b><small class="n">${v.tr ? fmt(entryDur(e, p.id)) : '—'}</small></div>${locked() ? '' : `<span class="gr" title="${t('dragTitle')}">${ic('grip')}</span>`}</div>`;
+  }).join('') + marker(p.ids.length);
+  list.scrollTop = top;
+  // 次の人に変わったら、その行が見えるところまで一覧を送る
+  const nk = p.id + playing; if (nk !== lastNow && list.clientHeight) { lastNow = nk; const r = list.querySelector('.oi.now'); if (r) list.scrollTop = Math.max(0, r.offsetTop - r.offsetHeight * 1.2); }
+  renderCalc(); ordBar(); marquee();
+}
+function renderCalc() {
+  const p = curP(); if (!p || !p.ids.length) { $('cSum').textContent = ''; prTimes(null); return; }
+  const pl = plan(p), nowMs = Date.now(), hm = s => clock(new Date(nowMs + s * 1000));
+  document.querySelectorAll('#ordList .oi').forEach(r => {
+    const i = +r.dataset.i, b = r.querySelector('[data-at]');
+    b.textContent = shuffle && ctxPl() === p.id ? '' : S.rowTime === 'cum' ? fmt(pl.cum[i]) : pl.at[i] == null || i >= pl.ce ? '' : hm(pl.at[i]);
+  });
+  let h = '';
+  if (shuffle && ctxPl() === p.id) h = t('shuffling');
+  else {
+    const two = (l, d, e) => `<span><b class="n end">${hm(e)}</b>${t('a.ends')}</span><span>${l}<b class="n">${fmt(d)}</b></span>`;
+    const one = plSelSet.size === 1 ? [...plSelSet][0] : -1;
+    if (one >= 0 && (!pl.playing || one >= qi) && pl.ends[one] != null) h = two(t('a.toN', {n: one + 1}), pl.ends[one], pl.ends[one]);
+    else h = two(pl.playing ? t('a.rest') : t('a.total'), pl.playing ? pl.end : pl.total, pl.end);
+  }
+  $('cSum').innerHTML = h; prTimes(pl);
+}
+
+/* 順番の変更はすべてここを通す(いま流している人を見失わない・元に戻せる) */
+const undoS = [];
+const undoBtn = () => { $('bUndo').disabled = !undoS.some(u => u.id === curPl) || locked(); };
+async function setOrder(p, items, o = {}) { // items:[{e, from}] from=-1 は新しく入れたもの
+  const here = ctx?.type === 'pl' && ctx.id === p.id && qi >= 0, map = items.map(x => x.from);
+  if (here && !map.includes(qi)) {
+    if (isPlaying() || wantPlay || gapT) { toast(t('a.nowKeep')); return false; }
+    const before = map.filter(f => f >= 0 && f < qi).length;
+    record(); p.ids = items.map(x => x.e); queue = p.ids.slice(); if (o.cycle != null) p.cycle = o.cycle; fixCyc();
+    await put('playlists', p);
+    if (queue.length) playAt(Math.min(before, queue.length - 1), false); else { qi = -1; clearSrc(); }
+    renderPl(); updateNp(); undoBtn(); return true;
+  }
+  record(); p.ids = items.map(x => x.e); remapQueue(p, map); if (o.cycle != null) p.cycle = o.cycle; fixCyc();
+  await put('playlists', p); renderPl(); renderLib(); renderSk(); updateNp(); undoBtn(); return true;
+  function fixCyc() { if (!p.cycle || p.cycle >= p.ids.length) p.cycle = 0; }
+  function record() { if (o.undo) return; undoS.push({id: p.id, ids: p.ids.slice(), cycle: p.cycle || 0, map: map.slice()}); if (undoS.length > 40) undoS.shift(); }
+}
+const asItems = p => p.ids.map((e, i) => ({e, from: i}));
+async function undoOrder() {
+  if (guard()) return;
+  let k = undoS.length - 1; while (k >= 0 && undoS[k].id !== curPl) k--;
+  if (k < 0) return; const u = undoS[k], p = curP();
+  const alive = e => isSk(e) ? skById(e.slice(2)) : byId(e);
+  const items = u.ids.map((e, i) => ({e, from: u.map.indexOf(i)})).filter(x => alive(x.e));
+  plSelSet.clear(); insAt = null;
+  if (await setOrder(p, items, {undo: true, cycle: u.cycle})) { undoS.splice(k, 1); undoBtn(); toast(t('a.undone')); }
+}
+$('bUndo').onclick = undoOrder;
+const undoAct = () => ({label: t('a.undo'), run: undoOrder});
+async function addEntries(entries, label, at) {
+  if (!entries.length || guard()) return; await syncP;
+  const p = curP() || await newPl(t('plDefault', {n: 1}));
+  const pos = at ?? insAt ?? p.ids.length, items = asItems(p);
+  items.splice(pos, 0, ...entries.map(e => ({e, from: -1})));
+  const cyc = p.cycle && pos < p.cycle ? p.cycle + entries.length : p.cycle || 0, keep = insAt;
+  if (!(await setOrder(p, items, {cycle: cyc}))) return;
+  if (at == null && keep != null) insAt = keep + entries.length; else if (at != null && keep != null) insAt = keep >= at ? keep + entries.length : keep;
+  plSelSet.clear(); renderPl(); renderLib(); renderSk();
+  const rows = $('ordList').querySelectorAll('.oi');
+  for (let i = pos; i < pos + entries.length; i++) rows[i]?.classList.add('flash');
+  rows[pos + entries.length - 1]?.scrollIntoView({block: 'nearest'});
+  toast(entries.length > 1 ? t('a.addedMany', {n: entries.length, a: pos + 1, b: pos + entries.length}) : t('a.added', {x: label, n: pos + 1}), 2600, undoAct());
+}
+async function moveRows(idx, to) { // to:入れたい場所(いまの並びでの すき間の番号)
+  if (guard() || await changedNow()) return; const p = curP(); if (!p) return;
+  idx = [...idx].sort((a, b) => a - b); const set = new Set(idx), all = asItems(p);
+  const head = all.slice(0, to).filter(x => !set.has(x.from)), mv = idx.map(i => all[i]), tail = all.slice(to).filter(x => !set.has(x.from));
+  const items = [...head, ...mv, ...tail]; if (items.every((x, i) => x.from === i)) return;
+  if (!(await setOrder(p, items))) return;
+  plSelSet.clear(); if (idx.length > 1 || keepSel) for (let i = 0; i < mv.length; i++) plSelSet.add(head.length + i);
+  insAt = null; renderPl(); renderLib(); renderSk();
+  $('ordList').querySelectorAll('.oi')[head.length]?.scrollIntoView({block: 'nearest'});
+  if (!keepSel) toast(idx.length > 1 ? t('a.movedMany', {n: idx.length, b: head.length + 1}) : t('moved', {a: idx[0] + 1, b: head.length + 1}), 2400, undoAct());
+}
+let keepSel = false;
+async function removeRows(idx) {
+  if (guard() || await changedNow()) return; const p = curP(); if (!p) return;
+  const set = new Set(idx), items = asItems(p).filter(x => !set.has(x.from)), cut = p.cycle ? [...set].filter(i => i < p.cycle).length : 0;
+  if (!(await setOrder(p, items, {cycle: p.cycle ? p.cycle - cut : 0}))) return;
+  if (insAt != null) insAt -= [...set].filter(i => i < insAt).length;
+  plSelSet.clear(); renderPl(); renderLib(); renderSk(); toast(t('a.removed', {n: set.size}), 2400, undoAct());
+}
+const playFrom = i => { const p = curP(); if (p) userStart(p.ids.slice(), i, {type: 'pl', id: p.id}); };
+function ordBar() {
+  const b = $('ordBar'), n = plSelSet.size; b.hidden = !n || locked(); $('order').classList.toggle('picking', !b.hidden);
+  if (b.hidden) return;
+  const p = curP(), one = n === 1, here = ctxPl() === p?.id && qi >= 0;
+  const btn = (a, i, l, off) => `<button data-a="${a}" ${off ? 'disabled' : ''}>${ic(i)}<span>${l}</span></button>`;
+  b.innerHTML = btn('next', 'nextup', t('a.toNext'), !here || shuffle) + btn('top', 'top', t('a.toTop')) + btn('up', 'up', t('moveUp')) + btn('dn', 'down', t('moveDown')) + btn('end', 'bottom', t('a.toEnd')) + btn('rm', 'x', t('a.takeOff')) + (one ? btn('more', 'more', t('a.more')) : btn('clr', 'check', t('a.unpick')));
+}
+$('ordBar').onclick = async e => {
+  const b = e.target.closest('button'), a = b?.dataset.a, p = curP(); if (!a || !p) return;
+  const idx = [...plSelSet].sort((x, y) => x - y), i = idx[0];
+  keepSel = true;
+  try {
+    if (a === 'next') await moveRows(idx.filter(x => x !== qi), qi + 1);
+    if (a === 'top') await moveRows(idx, 0);
+    if (a === 'end') await moveRows(idx, p.ids.length);
+    if (a === 'up' && i > 0) await moveRows(idx, i - 1);
+    if (a === 'dn' && idx[idx.length - 1] < p.ids.length - 1) await moveRows(idx, idx[idx.length - 1] + 2);
+  } finally { keepSel = false; }
+  if (a === 'rm') removeRows(idx);
+  if (a === 'clr') { plSelSet.clear(); renderPl(); }
+  if (a === 'more') {
+    const ent = p.ids[i], s = isSk(ent) ? skById(ent.slice(2)) : null;
+    openMenu(b, [
+      {ic: 'play', label: t('a.playFrom'), run: () => { plSelSet.clear(); playFrom(i); }},
+      {ic: 'repeat', label: t('a.cycHere', {n: i + 1}), run: () => setCycle(i + 1), off: i + 1 === p.ids.length && !p.cycle},
+      {ic: 'add', label: t('a.insBelow'), run: () => { insAt = i + 1 >= p.ids.length ? null : i + 1; plSelSet.clear(); if (!libOpen()) setView(libView === 'songs' ? 'songs' : 'sk'); else renderPl(); }},
+      '-', s ? {ic: 'edit', label: t('a.editSk'), run: () => openSkater(s.id)} : {ic: 'edit', label: t('editTitle'), run: () => renameDlg(ent)},
+      '-', {ic: 'x', label: t('clearSel'), run: () => { plSelSet.clear(); renderPl(); }}]);
+  }
+};
+$('ordList').onclick = e => {
+  if (Date.now() - dgEnd < 60) return;
+  const ins = e.target.closest('[data-ins]'); if (ins) { const i = +ins.dataset.ins; insAt = i >= (curP()?.ids.length || 0) ? null : i; renderPl(); return; }
+  if (e.target.closest('[data-cyc]')) { if (!guard()) setCycle(0); return; }
+  const r = e.target.closest('.oi'); if (!r || locked()) return; const i = +r.dataset.i;
+  if (e.shiftKey && plSelSet.size) { const a = Math.min(...plSelSet, i), b = Math.max(...plSelSet, i); for (let k = a; k <= b; k++) plSelSet.add(k); }
+  else plSelSet.has(i) ? plSelSet.delete(i) : plSelSet.add(i);
+  // 描き直すとダブルクリックが切れるので、印だけ変える
+  document.querySelectorAll('#ordList .oi').forEach(x => { const on = plSelSet.has(+x.dataset.i); x.classList.toggle('sel', on); x.setAttribute('aria-selected', on); });
+  ordBar(); renderCalc();
+};
+$('ordList').ondblclick = e => { const r = e.target.closest('.oi'); if (!r) return; if (locked()) return void tapPlay(r); plSelSet.clear(); playFrom(+r.dataset.i); };
+const tapPlay = r => { snap(); playFrom(+r.dataset.i); };
+$('ordList').onkeydown = e => {
+  const r = e.target.closest('.oi'); if (!r) return;
+  if (e.key === 'Enter') { e.preventDefault(); r.click(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && plSelSet.size) { e.preventDefault(); removeRows([...plSelSet]); }
+};
+addEventListener('keydown', async e => {
+  if (layers.length || e.target.closest?.('input,select,textarea')) return;
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoOrder(); }
+  if (e.altKey && plSelSet.size && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); $('ordBar').querySelector(`[data-a=${e.key === 'ArrowUp' ? 'up' : 'dn'}]`)?.click(); }
+}, true);
+$('progSeg').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.p !== (curP()?.prog || 'FP')) withConfirm(b, () => setProg(b.dataset.p)); };
+$('plName').onclick = () => openMenu($('plName'), [
+  ...pls.map(p => ({ic: 'list', label: p.name, sub: t('a.nItems', {n: p.ids.length}), on: p.id === curPl, run: () => selectPl(p.id)})), pls.length ? '-' : null,
+  {ic: 'add', label: t('newPlT'), run: async () => { if (guard()) return; const n = await askText(t('newPlQ'), t('plDefault', {n: pls.length + 1}), {ok: t('a.make')}); if (n) newPl(n); }}]);
+$('bPlMenu').onclick = () => {
+  const p = curP(), has = !!p?.ids.length;
+  openMenu($('bPlMenu'), [
+    {ic: 'play', label: t('playFromTop'), off: !has, run: () => playFrom(0)},
+    {ic: 'repeat', label: t('a.round1'), off: !p, run: async () => { await patchPl(p, {prog: 'FP', round: 1}); renderPl(); updateNp(); toast(t('roundResetDone')); }},
+    '-', {ic: 'edit', label: t('rename'), off: !p, run: async () => { if (guard()) return; const n = await askText(t('renPlQ'), p.name); if (n) { await patchPl(p, {name: n}); renderPl(); } }},
+    {ic: 'copy', label: t('a.dup'), off: !p, run: async () => { if (guard()) return; const q = {...p, id: uid(), name: t('a.dupName', {n: p.name}), ids: p.ids.slice(), prog: 'FP', round: 1}; pls.push(q); await put('playlists', q); await selectPl(q.id); toast(t('a.duped')); }},
+    '-', {ic: 'x', label: t('a.clearAll'), off: !has, run: () => removeRows(p.ids.map((_, i) => i))},
+    {ic: 'trash', label: t('delPlT'), off: !p, run: async () => {
+      if (guard() || !(await askBox(t('delPlQ', {n: p.name}) + shareNote(), {ok: t('a.del')}))) return;
+      await del('playlists', p.id); pls = pls.filter(x => x !== p); if (ctx?.id === p.id) { ctx = null; }
+      await selectPl(pls[0]?.id || null); updateNp();
+    }}]);
+};
+
+/* ========== つかんで動かす(順番の並び替え・曲やスケーターからの追加) ========== */
+let dg = null, dgEnd = 0;
+document.addEventListener('pointerdown', e => {
+  if (e.button > 0 || dg || locked()) return;
+  const r = e.target.closest('#ordList .oi, #libList .lr, #libList .tile'); if (!r) return;
+  const own = r.classList.contains('oi'), touch = e.pointerType !== 'mouse', grip = !!e.target.closest('.gr');
+  if (e.target.closest('button,input,select,label')) return;
+  if (own && touch && !grip) return;
+  if (!own && !wide()) return;
+  dg = {r, own, touch, sx: e.clientX, sy: e.clientY, id: e.pointerId, on: false, to: -1};
+  if (grip) e.preventDefault();
+  if (!own && touch) dg.timer = setTimeout(() => { if (dg && !dg.on) { dg.armed = true; r.classList.add('hold'); try { navigator.vibrate?.(15); } catch {} } }, 300);
+});
+function dgLoad(r) {
+  if (r.classList.contains('oi')) { const i = +r.dataset.i, idx = plSelSet.has(i) ? [...plSelSet].sort((a, b) => a - b) : [i]; return {idx, n: idx.length, name: entName(curP().ids[i])}; }
+  if (r.classList.contains('tile')) { const ids = visibleTracks().filter(x => catsOf(x).includes(r.dataset.cat)).map(x => x.id); return {ents: ids, n: ids.length, name: catLabel(r.dataset.cat)}; }
+  const id = r.dataset.id, sk = r.classList.contains('skr'), set = sk ? skSel : sel;
+  const ids = set.has(id) && set.size > 1 ? pickedIds(sk) : [id];
+  return {ents: sk ? ids.map(x => 's:' + x) : ids, n: ids.length, name: sk ? skById(id)?.name : byId(id)?.title};
+}
+function dgBegin(e) {
+  const d = dg; d.on = true; clearTimeout(d.timer); d.r.classList.remove('hold'); Object.assign(d, dgLoad(d.r)); closePop();
+  d.g = el('dgh', `<b></b>${d.n > 1 ? `<i>${d.n}</i>` : ''}<span></span>`); d.g.firstChild.textContent = d.name; document.body.appendChild(d.g);
+  d.line = el('dline'); document.body.classList.add('dragging');
+  if (d.own) d.idx.forEach(i => $('ordList').querySelector(`.oi[data-i="${i}"]`)?.classList.add('lift')); else $('order').classList.add('drop');
+  const loop = () => { if (dg !== d) return; if (d.scr) { $('ordList').scrollTop += d.scr; dgMove(d.x, d.y); } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+}
+function dgMove(x, y) {
+  const d = dg, list = $('ordList'); d.x = x; d.y = y;
+  d.g.style.transform = `translate(${x + 14}px,${y - (d.touch ? 62 : 20)}px)`;
+  const o = $('order').getBoundingClientRect(), inside = d.own || (x >= o.left && x <= o.right && y >= o.top && y <= o.bottom), lab = d.g.querySelector('span');
+  d.g.classList.toggle('ok', inside);
+  if (!inside) { d.to = -1; d.scr = 0; d.line.remove(); lab.textContent = t('a.dropHint'); return; }
+  const rows = [...list.querySelectorAll('.oi')]; let before = null;
+  for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = r; break; } }
+  if (before) list.insertBefore(d.line, before); else list.appendChild(d.line);
+  d.to = before ? rows.indexOf(before) : rows.length;
+  const num = d.own ? d.to - d.idx.filter(i => i < d.to).length + 1 : d.to + 1;
+  lab.textContent = t('a.toNum', {n: num});
+  const lr = list.getBoundingClientRect(), k = 52;
+  d.scr = y < lr.top + k ? -Math.ceil((lr.top + k - y) / 4) : y > lr.bottom - k ? Math.ceil((y - lr.bottom + k) / 4) : 0;
+}
+addEventListener('pointermove', e => {
+  if (!dg || e.pointerId !== dg.id) return;
+  if (!dg.on) {
+    const m = Math.hypot(e.clientX - dg.sx, e.clientY - dg.sy);
+    if (dg.touch && !dg.own && !dg.armed) { if (m > 10) dgStop(); return; }
+    if (m < 6) return; dgBegin(e);
+  }
+  e.preventDefault(); dgMove(e.clientX, e.clientY);
+}, {passive: false});
+addEventListener('touchmove', e => { if (dg && (dg.on || dg.armed || dg.own)) e.preventDefault(); }, {passive: false});
+addEventListener('contextmenu', e => { if (dg?.touch) e.preventDefault(); });
+function dgStop() {
+  const d = dg; dg = null; if (!d) return null; clearTimeout(d.timer); d.r.classList.remove('hold'); if (!d.on) return null;
+  dgEnd = Date.now(); d.g.remove(); d.line.remove(); document.body.classList.remove('dragging'); $('order').classList.remove('drop');
+  document.querySelectorAll('.lift').forEach(x => x.classList.remove('lift')); return d;
+}
+addEventListener('pointerup', async e => {
+  if (!dg || e.pointerId !== dg.id) return; const d = dgStop(); if (!d) return; /* 動かしていなければ、ただのクリック */ if (d.to < 0) return renderPl();
+  if (d.own) await moveRows(d.idx, d.to); else { await addEntries(d.ents, d.name, d.to); if (d.n > 1) clearPicked(); }
+  renderPl();
+});
+addEventListener('pointercancel', e => { if (dg && e.pointerId === dg.id) { dgStop(); renderPl(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && dg?.on) { e.stopPropagation(); dgStop(); renderPl(); } }, true);
+addEventListener('click', e => { if (dgEnd && Date.now() - dgEnd < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+/* ========== 曲とスケーターの一覧(左)========== */
+const NOONE = '\u0001', libQ = {songs: '', sk: ''}, libF = {songs: '', sk: ''};
+const ownersOf = id => skaters.filter(s => s.songs.includes(id)).map(s => s.name);
+const unassigned = () => { const has = new Set(skaters.flatMap(s => s.songs)); return tracks.filter(x => !has.has(x.id)); };
+const clubs = () => [...new Set(skaters.map(s => s.club).filter(Boolean))].sort((a, b) => ordCmp({text: a, id: a}, {text: b, id: b}));
+function visibleTracks() {
+  const q = norm(libQ.songs), c = libF.songs, un = c === NOONE ? new Set(unassigned()) : null;
+  return tracks.filter(x => (!c || (un ? un.has(x) : catsOf(x).includes(c))) && (!q || norm(x.title + ' ' + x.file + ' ' + ownersOf(x.id).join(' ')).includes(q)));
+}
+function visibleSk() {
+  const q = norm(libQ.sk), c = libF.sk;
+  return skaters.filter(s => (!c || (c === NOONE ? !s.club : s.club === c)) && (!q || norm(s.name + ' ' + (s.yomi || '') + ' ' + s.club).includes(q)));
+}
+const pickedIds = sk => { const set = sk ? skSel : sel, vis = (sk ? visibleSk() : visibleTracks()).map(x => x.id).filter(x => set.has(x)); return vis.concat([...set].filter(x => !vis.includes(x))); };
+function clearPicked() { sel.clear(); skSel.clear(); renderLib(); renderSk(); }
+// いまの順番の何番目に入っているか
+function spots() {
+  const m = new Map(); (curP()?.ids || []).forEach((e, i) => { (m.get(e) || m.set(e, []).get(e)).push(i + 1); }); return m;
+}
+const spotTag = a => `<span class="spot">${a ? `<i title="${t('a.inOrder')}">${t('a.nth', {n: a.slice(0, 2).join('・') + (a.length > 2 ? '…' : '')})}</i>` : ''}</span>`;
+function renderLibHead() {
+  $('nSongs').textContent = tracks.length || ''; $('nSk').textContent = skaters.length || '';
+  const sk = libView === 'sk';
+  $('q').placeholder = t(sk ? 'a.findSk' : 'a.findSong'); $('sortL').textContent = t('sort.' + S.sortDir);
+  $('bAddSrc').innerHTML = `${ic('add')}<span>${t(sk ? 'a.newSk' : 'a.import')}</span>`;
+  $('clubList').innerHTML = clubs().map(c => `<option value="${esc(c)}">`).join('');
+  let ch;
+  if (sk) {
+    const cl = clubs(); if (libF.sk && libF.sk !== NOONE && !cl.includes(libF.sk)) libF.sk = '';
+    ch = [['', t('all'), skaters.length], ...cl.map(c => [c, c, skaters.filter(s => s.club === c).length])];
+    if (cl.length && skaters.some(s => !s.club)) ch.push([NOONE, t('noClub'), skaters.filter(s => !s.club).length]);
+  } else {
+    const cs = [...new Set(tracks.flatMap(catsOf))].sort(catCmp), un = unassigned().length; if (libF.songs && libF.songs !== NOONE && !cs.includes(libF.songs)) libF.songs = '';
+    if (libF.songs === NOONE && !un) libF.songs = '';
+    ch = [['', t('all'), tracks.length]]; if (un) ch.push([NOONE, t('a.unassigned'), un]);
+    if (cs.length > 1 || cs[0] !== UNC) ch.push(...cs.map(c => [c, catLabel(c), tracks.filter(x => catsOf(x).includes(c)).length]));
+  }
+  const f = libF[libView], n = sk ? visibleSk().length : visibleTracks().length;
+  $('chips').innerHTML = (sk ? skaters : tracks).length ? `<div class="chs">${ch.map(([v, l, c]) => `<button data-f="${esc(v)}" class="${v === f ? 'on' : ''}${v === NOONE && !sk ? ' un' : ''}">${esc(l)}<i>${c}</i></button>`).join('')}</div>${n ? `<button class="tx" data-all>${t('selectAll')}</button>` : ''}` : '';
+}
+$('chips').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const sk = libView === 'sk';
+  if ('all' in b.dataset) { const v = sk ? visibleSk() : visibleTracks(), set = sk ? skSel : sel, all = v.every(x => set.has(x.id)); v.forEach(x => all ? set.delete(x.id) : set.add(x.id)); }
+  else { libF[libView] = b.dataset.f; $('libList').scrollTop = 0; }
+  const sx = $('chips').querySelector('.chs')?.scrollLeft || 0; renderLibHead(); const c2 = $('chips').querySelector('.chs'); if (c2) c2.scrollLeft = sx; renderLib(); renderSk();
+};
+$('q').oninput = () => { libQ[libView] = $('q').value; renderLibHead(); renderLib(); renderSk(); };
+$('bSort').onclick = () => openMenu($('bSort'), ['asc', 'desc', 'added'].map(v => ({label: t('sort.' + v), on: S.sortDir === v, run: () => { S.sortDir = v; saveS(); sortTracks(); renderAll(); }})));
+$('bAddSrc').onclick = () => {
+  if (guard()) return;
+  if (libView === 'sk') return openSkater(null);
+  openMenu($('bAddSrc'), [{ic: 'note', label: t('a.impFiles'), sub: t('a.impFilesD'), run: () => $('fFiles').click()}, {ic: 'folder', label: t('importDir'), sub: t('a.impDirD'), run: () => $('fDir').click()}, {ic: 'phone', label: t('link.choose'), sub: t('a.impPhoneD'), run: receiveDlg}, '-', {ic: 'backup', label: t('a.fromBackup'), sub: t('a.fromBackupD'), run: () => { openSettings('backup'); bkMode = 'restore'; $('fBk').click(); }}]);
+};
+$('fFiles').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
+$('fDir').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
+$('fBk').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (bkMode === 'check') bkCheckOnly(f); else bkRestore(f); };
+
+function flagsOf(tr) {
+  let h = '';
+  if (needsConv(tr)) h += `<button class="flag" data-a="conv">${ic('convert')}${t('cv.row', {k: convExt(tr)})}</button>`;
+  if (S.silence && silFound(tr) && tr.silDec !== 'keep') h += tr.silDec === 'cut' ? `<button class="flag cut" data-a="sil">${ic('cut')}${t('silCutShort')}</button>` : `<button class="flag" data-a="sil">${ic('wave')}${t('silShort', {s: Math.max(tr.silH || 0, tr.silT || 0).toFixed(1)})}</button>`;
+  if (S.trackVol && tr.gainDb) h += `<button class="flag cut" data-a="vol">${tr.gainDb > 0 ? '+' : ''}${tr.gainDb}dB</button>`;
+  return h;
+}
+function songRow(x, sp, now) {
+  const own = skaters.filter(s => s.songs.includes(x.id)).map(s => `<span class="own">${s.fp === x.id ? pgTag('FP') : s.sp === x.id ? pgTag('SP') : ''}${esc(s.name)}</span>`).join('');
+  return `<div class="lr${sel.has(x.id) ? ' sel' : ''}${x.id === now ? ' now' : ''}" data-id="${x.id}" role="option" aria-selected="${sel.has(x.id)}" tabindex="0"><span class="ck">${ic('check')}</span>
+    <div class="lm"><div class="lt">${esc(x.title)}</div>${own || flagsOf(x) ? `<div class="ls">${flagsOf(x)}${own}</div>` : ''}</div>${spotTag(sp.get(x.id))}
+    <span class="ld n">${x.dur ? fmt(tLen(x)) : t('unplayable')}</span><button class="ib" data-a="menu" aria-label="${t('a.more')}">${ic('more')}</button><button class="ib" data-a="play" title="${t('playThis')}" aria-label="${t('playThis')}">${ic('play')}</button><button class="plus" data-a="add" title="${t('a.addOrder')}" aria-label="${t('a.addOrder')}">${ic('add')}</button></div>`;
+}
+function renderLib() {
+  if (dg?.on) return; if (libView !== 'songs') return; renderBar(); if (view !== 'songs') return;
+  renderLibHead();
+  const list = $('libList'), v = visibleTracks(), now = nowTid(), sp = spots(), top = list.scrollTop; list.className = 'list';
+  if (!v.length) { list.innerHTML = `<div class="empty">${tracks.length ? `<p>${t('noMatchSong')}</p>` : `<p>${t('a.emptySongs')}</p><button class="pri" data-a="imp">${ic('add')}${t('a.impFiles')}</button>`}</div>`; return; }
+  const groups = {}; if (libF.songs) groups[libF.songs] = v; else for (const x of v) for (const c of catsOf(x)) (groups[c] ||= []).push(x);
+  const keys = Object.keys(groups).sort(catCmp), plain = libF.songs || (keys.length === 1 && keys[0] === UNC);
+  const sum = a => t('countSongs', {n: a.length, d: fmt(a.reduce((s, x) => s + tLen(x), 0))});
+  if (S.catView === 'icon' && !plain && !libQ.songs) {
+    list.innerHTML = `<div class="tiles s-${S.catIcon}">${keys.map(c => `<div class="tile" data-cat="${esc(c)}" role="button" tabindex="0">${ic('folder')}<b>${esc(catLabel(c))}</b><small>${t('nSongs', {n: groups[c].length})}</small></div>`).join('')}</div>`; return;
+  }
+  list.innerHTML = (libF.songs === NOONE ? `<div class="hint"><span>${t('a.unassignedD')}</span><button class="pri" data-a="assignAll">${ic('person')}${t('a.assignGo')}</button></div>` : '') + keys.map(c => {
+    const a = groups[c], shut = !plain && collapsed.has(c) && !libQ.songs;
+    return plain ? a.map(x => songRow(x, sp, now)).join('') : `<div class="gh${shut ? ' shut' : ''}" data-cat="${esc(c)}"><button data-a="fold" aria-expanded="${!shut}">${ic('chev')}<b>${esc(catLabel(c))}</b><small>${sum(a)}</small></button><button class="tx" data-a="pickCat">${t('a.pick')}</button></div>${shut ? '' : a.map(x => songRow(x, sp, now)).join('')}`;
+  }).join('');
+  list.scrollTop = top; marquee();
+}
+function renderSk() {
+  if (dg?.on) return; if (libView !== 'sk') return; renderBar(); if (view !== 'sk') return;
+  sortSk(); renderLibHead();
+  const list = $('libList'), v = visibleSk(), sp = spots(), nowE = qi >= 0 ? queue[qi] : null, top = list.scrollTop; list.className = 'list';
+  if (!v.length) { list.innerHTML = `<div class="empty">${skaters.length ? `<p>${t('noMatchSk')}</p>` : `<p>${t('a.emptySk')}</p><button class="pri" data-a="newSk">${ic('add')}${t('a.newSk')}</button>${unassigned().length ? `<button class="q" data-a="assignAll">${ic('link')}${t('a.fromSongs')}</button>` : ''}`}</div>`; return; }
+  const slot = (s, k) => { const x = byId(s[k.toLowerCase()]); return `<button class="slot ${k}${x ? '' : ' no'}" data-a="slot" data-k="${k}" title="${x ? esc(x.title) : t(k === 'FP' ? 'a.pickFP' : 'a.pickSP')}">${pgTag(k)}<em>${x ? esc(songName(x, s)) : t('a.choose')}</em></button>`; };
+  list.innerHTML = v.map(s => `<div class="lr skr${skSel.has(s.id) ? ' sel' : ''}${nowE === 's:' + s.id ? ' now' : ''}" data-id="${s.id}" role="option" aria-selected="${skSel.has(s.id)}" tabindex="0"><span class="ck">${ic('check')}</span>
+    <div class="lm"><div class="lt">${esc(s.name)}${clubTag(s.club)}</div></div><div class="slots">${slot(s, 'FP')}${slot(s, 'SP')}</div>${spotTag(sp.get('s:' + s.id))}<button class="ib" data-a="edit" title="${t('a.editSk')}" aria-label="${t('a.editSk')}">${ic('edit')}</button><button class="plus" data-a="add" title="${t('a.addOrder')}" aria-label="${t('a.addOrder')}">${ic('add')}</button></div>`).join('');
+  list.scrollTop = top; marquee();
+}
+function renderBar() {
+  const sk = libView === 'sk', n = sk ? skSel.size : sel.size, b = $('libBar'); b.hidden = !n; if (!n) return;
+  b.innerHTML = `<span class="cnt">${t(sk ? 'selSk' : 'selSongs', {n})}</span><button class="pri" data-a="add">${ic('add')}<span>${t('a.addOrder')}</span></button>${sk ? '' : `<button data-a="assign">${ic('person')}<span>${t('a.assign')}</span></button><button data-a="cat">${ic('tag')}<span>${t('a.cat')}</span></button>`}<button data-a="del">${ic('trash')}<span>${t('a.del')}</span></button><button class="ib" data-a="clr" aria-label="${t('clearSel')}" title="${t('clearSel')}">${ic('x')}</button>`;
+}
+$('libBar').onclick = async e => {
+  const a = e.target.closest('[data-a]')?.dataset.a, sk = libView === 'sk'; if (!a) return;
+  if (a === 'clr') return clearPicked();
+  if (guard()) return;
+  const ids = pickedIds(sk);
+  if (a === 'add') { await addEntries(sk ? ids.map(x => 's:' + x) : ids, sk ? skById(ids[0])?.name : byId(ids[0])?.title); clearPicked(); }
+  if (a === 'assign') openAssign(ids);
+  if (a === 'cat') openCats(ids);
+  if (a === 'del') sk ? delSkaters(ids) : delSongs(ids);
+};
+const listPick = (id, sk) => { const s = sk ? skSel : sel; s.has(id) ? s.delete(id) : s.add(id); const r = $('libList').querySelectorAll(`.lr[data-id="${id}"]`); r.forEach(x => { x.classList.toggle('sel', s.has(id)); x.setAttribute('aria-selected', s.has(id)); }); renderBar(); };
+$('libList').onclick = async e => {
+  const b = e.target.closest('[data-a]'), a = b?.dataset.a, sk = libView === 'sk';
+  const tile = e.target.closest('.tile'); if (tile) { libF.songs = tile.dataset.cat; $('libList').scrollTop = 0; renderLibHead(); renderLib(); return; }
+  if (a === 'imp') return $('fFiles').click(); if (a === 'newSk') return openSkater(null); if (a === 'assignAll') return guard() || openAssign(unassigned().map(x => x.id));
+  const g = e.target.closest('.gh');
+  if (g) { const c = g.dataset.cat;
+    if (a === 'fold') { collapsed.has(c) ? collapsed.delete(c) : collapsed.add(c); put('kv', [...collapsed], 'collapsed'); }
+    if (a === 'pickCat') { const v = visibleTracks().filter(x => catsOf(x).includes(c)), all = v.every(x => sel.has(x.id)); v.forEach(x => all ? sel.delete(x.id) : sel.add(x.id)); }
+    renderLib(); return; }
+  const r = e.target.closest('.lr'); if (!r) return; const id = r.dataset.id;
+  if (!a) return listPick(id, sk);
+  if (sk) {
+    const s = skById(id);
+    if (a === 'add') return addEntries(['s:' + id], s.name);
+    if (a === 'edit') return openSkater(id);
+    if (a === 'slot') { if (guard()) return; const k = b.dataset.k.toLowerCase(), v = await pickTrack(t(k === 'fp' ? 'a.pickForFP' : 'a.pickForSP', {n: s.name}), {cur: s[k], extra: s[k] ? [{v: null, label: t('a.unset')}] : []}); if (v !== undefined) { setSlot(s, k, v); await saveSk(s); } }
+    return;
+  }
+  const tr = byId(id); if (!tr) return;
+  if (a === 'add') return addEntries([id], tr.title);
+  if (a === 'play') return playPreview(id);
+  if (a === 'conv') return convert([id]); if (a === 'sil') return silPop(b, tr); if (a === 'vol') return volPop(b, tr);
+  if (a === 'menu') openMenu(b, [
+    {ic: 'edit', label: t('editTitle'), run: () => renameDlg(id)}, {ic: 'person', label: t('a.assignTo'), run: () => guard() || openAssign([id])}, {ic: 'tag', label: t('a.cat'), run: () => guard() || openCats([id])},
+    S.trackVol ? {ic: 'vol', label: t('trackVolT'), run: () => volPop(b, tr)} : null, silFound(tr) ? {ic: 'wave', label: t('a.silence'), run: () => silPop(b, tr)} : null, needsConv(tr) ? {ic: 'convert', label: t('cv.row', {k: convExt(tr)}), run: () => convert([id])} : null,
+    '-', {ic: 'trash', label: t('a.delSong'), run: () => guard() || delSongs([id])}]);
+};
+// 曲かけの途中で試し聞きすると順番が止まるので、流れているときは確かめる
+async function playPreview(id) {
+  if (ctx?.type === 'pl' && (isPlaying() || gapT) && !(await askBox(t('a.previewQ', {n: entName(queue[qi])}), {ok: t('playThis')}))) return;
+  userStart([id], 0, {type: 'lib'});
+}
+$('libList').ondblclick = e => { const r = e.target.closest('.lr'); if (!r || e.target.closest('button')) return; libView === 'sk' ? openSkater(r.dataset.id) : playPreview(r.dataset.id); };
+$('libList').onkeydown = e => { if (e.target.matches('.lr,.tile') && e.key === 'Enter') { e.preventDefault(); e.target.click(); } };
+
+async function renameDlg(id) {
+  if (guard()) return; const tr = byId(id); if (!tr) return;
+  const v = await askText(t('editTitle'), tr.title); if (!v) return;
+  tr.title = v; await put('tracks', tr); sortTracks(); renderAll(); updateNp(); toast(t('renamed', {v}));
+}
+function silPop(anchor, tr) {
+  openPop(anchor, `<b>${esc(tr.title)}</b><p>${t('silMsg', {h: (tr.silH || 0).toFixed(1), e: (tr.silT || 0).toFixed(1)})}</p><p class="mut">${tr.silDec === 'cut' ? t('silNowCut') : t('silAsk')}</p><div class="row"><button class="q" data-a="keep">${t('silKeep')}</button><button class="pri" data-a="cut">${t('silCut')}</button></div>`, p => {
+    p.onclick = async e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; tr.silDec = a; await put('tracks', tr); closePop(); renderAll(); toast(a === 'cut' ? t('silCutDone') : t('silKeepDone')); };
+  }, 'msg');
+}
+function volPop(anchor, tr) {
+  const v = tr.gainDb || 0, db = x => `${x > 0 ? '+' : ''}${x} dB`;
+  openPop(anchor, `<b>${esc(tr.title)}</b><p class="mut">${t('trackVolT')}</p><div class="row"><input type="range" min="-12" max="12" step="1" value="${v}"><b class="n" style="min-width:4em;text-align:right">${db(v)}</b></div><div class="row"><button class="q" data-a="reset">${t('reset')}</button><button class="pri" data-a="ok">OK</button></div>`, p => {
+    const r = p.querySelector('input'); fill(r);
+    r.oninput = () => { fill(r); tr.gainDb = +r.value; p.querySelector('.n').textContent = db(tr.gainDb); if (nowTid() === tr.id) applyTrackGain(); };
+    r.onchange = () => { put('tracks', tr); renderLibSoon(); };
+    p.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'reset') { r.value = 0; r.oninput(); r.onchange(); } if (a === 'ok') closePop(); };
+  }, 'msg');
+}
+/* 分類:選んだ曲をどの分類に入れるか。1曲が複数の分類に入れる */
+function openCats(ids) {
+  const list = ids.map(byId).filter(Boolean);
+  const L1 = openSheet(t('a.catT', {n: list.length}), `<p class="mut">${t('a.catD')}</p><div class="pl"></div><button class="q" data-a="new">${ic('add')}${t('a.newCat')}</button>`, {cls: 'pick', foot: `<button class="pri" data-x>${t('a.done')}</button>`, onClose: () => { sel.clear(); renderAll(); }});
+  const pl = L1.box.querySelector('.pl');
+  const draw = () => {
+    const cs = [...new Set(tracks.flatMap(x => x.cats))].sort(catCmp);
+    pl.innerHTML = cs.map(c => { const n = list.filter(x => x.cats.includes(c)).length; return `<button class="pr${n === list.length ? ' on' : ''}" data-c="${esc(c)}"><span>${esc(c)}${n && n < list.length ? `<small>${t('a.someIn', {n})}</small>` : ''}</span>${n === list.length ? ic('check') : ''}</button>`; }).join('');
+  };
+  const set = async (c, add) => {
+    const upd = list.map(x => normTrack({...x, cats: add ? [...x.cats.filter(v => v !== c), c] : x.cats.filter(v => v !== c)}));
+    await txm(['tracks'], 'readwrite', ts => { upd.forEach(x => ts.put(x)); }); upd.forEach(u => Object.assign(byId(u.id), u)); sortTracks(); draw();
+  };
+  L1.box.addEventListener('click', async e => {
+    const c = e.target.closest('[data-c]')?.dataset.c; if (c != null) return set(c, !list.every(x => x.cats.includes(c)));
+    if (e.target.closest('[data-a=new]')) { const v = sNorm(await askText(t('catName'), '', {ok: t('a.make')}) || ''); if (v && !UNCAT_WORDS.has(v)) set(v, true); }
+  });
+  draw();
+}
+async function delSongs(ids) {
+  const hit = nowTid() && ids.includes(nowTid()) && (isPlaying() || wantPlay);
+  if (!(await askBox(t('delSongsQ', {n: ids.length}) + (hit ? '\n\n' + t('delPlaying') : '') + shareNote(), {ok: t('a.del')}))) return;
+  const gone = new Set(ids), plUp = pls.filter(p => p.ids.some(x => gone.has(x))).map(p => ({...p, ids: p.ids.filter(x => !gone.has(x))}));
+  const skUp = skaters.filter(s => s.songs.some(x => gone.has(x)) || gone.has(s.fp) || gone.has(s.sp)).map(s => ({...s, songs: s.songs.filter(x => !gone.has(x)), fp: gone.has(s.fp) ? null : s.fp, sp: gone.has(s.sp) ? null : s.sp}));
+  try { await txm(['tracks', 'files', 'playlists', 'skaters'], 'readwrite', (ts, fs, ps, ss) => { ids.forEach(id => { ts.delete(id); fs.delete(id); }); plUp.forEach(p => ps.put(p)); skUp.forEach(x => ss.put(x)); }); } catch { return toast(t('saveFail')); }
+  const wasNow = nowTid();
+  tracks = tracks.filter(x => !gone.has(x.id)); plUp.forEach(u => Object.assign(pls.find(p => p.id === u.id), u)); skUp.forEach(u => Object.assign(skById(u.id), u));
+  dropUndo(); logOp(t('op.delSongs', {n: ids.length})); sel.clear(); pruneQueue();
+  if (wasNow && gone.has(wasNow) && qi >= 0 && isSk(queue[qi])) { wantPlay = false; try { au.pause(); } catch {} if (nowTid()) playAt(qi, false); else clearSrc(); }
+  renderAll(); updateNp(); storage();
+}
+async function delSkaters(ids) {
+  if (!(await askBox((ids.length > 1 ? t('a.delSksQ', {n: ids.length}) : t('delSkQ', {n: skById(ids[0])?.name})) + shareNote(), {ok: t('a.del')}))) return false;
+  const gone = new Set(ids.map(x => 's:' + x)), plUp = pls.filter(p => p.ids.some(x => gone.has(x))).map(p => ({...p, ids: p.ids.filter(x => !gone.has(x))}));
+  await txm(['skaters', 'playlists'], 'readwrite', (ss, ps) => { ids.forEach(id => ss.delete(id)); plUp.forEach(p => ps.put(p)); });
+  skaters = skaters.filter(s => !ids.includes(s.id)); plUp.forEach(u => Object.assign(pls.find(p => p.id === u.id), u)); ids.forEach(i => skSel.delete(i));
+  dropUndo(); pruneQueue(); renderAll(); updateNp(); return true;
+}
+const dropUndo = () => { undoS.length = 0; plSelSet.clear(); insAt = null; for (const p of pls) if (p.cycle >= p.ids.length) p.cycle = 0; undoBtn(); };
+
+/* ========== スケーターの登録・編集 ========== */
+const saveSk = async s => { await put('skaters', s); sortSk(); renderAll(); if (curUrl && au.paused && qi >= 0 && queue[qi] === 's:' + s.id && au.currentTime < 1) playAt(qi, false); };
+function setSlot(s, k, id) {
+  const o = k === 'fp' ? 'sp' : 'fp'; s[k] = id || null;
+  if (id) { if (!s.songs.includes(id)) s.songs.push(id); if (s[o] === id) s[o] = null; }
+}
+function openSkater(id) {
+  if (guard()) return;
+  let s = id ? skById(id) : {id: uid(), name: '', club: libF.sk && libF.sk !== NOONE ? libF.sk : '', songs: [], fp: null, sp: null}, isNew = !id; if (!s) return;
+  const L1 = openSheet(isNew ? t('a.newSk') : t('a.editSk'), '', {foot: `${isNew ? '' : `<button class="q" data-a="del">${ic('trash')}${t('delSk')}</button>`}<span class="sp"></span>${isNew ? `<button class="q" data-a="again">${t('a.saveNext')}</button>` : ''}<button class="pri" data-a="ok">${isNew ? t('a.regist') : t('a.done')}</button>`});
+  const body = L1.box.querySelector('.sb');
+  const slot = k => { const x = byId(s[k]), K = k.toUpperCase(); return `<div class="slotrow">${pgTag(K)}<button class="pickb${x ? '' : ' no'}" data-a="pick" data-k="${k}"><span>${x ? esc(x.title) : t('a.choose')}</span>${x ? `<small class="n">${fmt(tLen(x))}</small>` : ''}</button>${x ? `<button class="ib" data-a="play" data-id="${x.id}" aria-label="${t('playThis')}" title="${t('playThis')}">${ic('play')}</button><button class="ib" data-a="off" data-k="${k}" aria-label="${t('a.unset')}" title="${t('a.unset')}">${ic('x')}</button>` : ''}</div>`; };
+  const read = () => { for (const f of ['name', 'club', 'yomi']) { const i = body.querySelector(`[data-f=${f}]`); if (i) s[f] = i.value.trim(); } };
+  const draw = () => {
+    const rest = s.songs.filter(x => x !== s.fp && x !== s.sp && byId(x));
+    body.innerHTML = `<div class="two"><label class="fld"><span>${t('name')}</span><input type="text" data-f="name" value="${esc(s.name)}" ${isNew ? 'autofocus' : ''}></label><label class="fld"><span>${t('club')}</span><input type="text" data-f="club" list="clubList" value="${esc(s.club)}" placeholder="${t('clubEx')}"></label>${S.yomiOn ? `<label class="fld"><span>${t('yomi')}</span><input type="text" data-f="yomi" value="${esc(s.yomi || '')}"></label>` : ''}</div>
+      <h3>${t('a.usesSong')}</h3>${slot('fp')}${slot('sp')}<p class="mut">${t('a.spHint')}</p>
+      ${rest.length ? `<h3>${t('a.otherSongs')}</h3>${rest.map(x => `<div class="slotrow"><span class="nmx">${esc(byId(x).title)}</span><button class="q sm" data-a="to" data-k="fp" data-id="${x}">FP</button><button class="q sm" data-a="to" data-k="sp" data-id="${x}">SP</button><button class="ib" data-a="rm" data-id="${x}" aria-label="${t('removeFromSk')}" title="${t('removeFromSk')}">${ic('x')}</button></div>`).join('')}` : ''}
+      <button class="q" data-a="more">${ic('add')}${t('a.addOther')}</button>`;
+  };
+  draw(); if (isNew) body.querySelector('input').focus();
+  const commit = async () => { read(); if (!s.name) { if (isNew) { toast(t('a.needName')); body.querySelector('input').focus(); return false; } s.name = skById(id).name || t('skDefault', {n: 1}); } if (isNew) { skaters.push(s); isNew = false; } await saveSk(s); return true; };
+  body.onchange = async e => { if (e.target.dataset.f && id) { const old = s.name; read(); if (!s.name) { s.name = old; e.target.value = old; } await saveSk(s); } };
+  body.onkeydown = e => { if (e.key === 'Enter' && e.target.dataset.f && !e.isComposing) e.target.blur(); };
+  L1.box.addEventListener('click', async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, k = b.dataset.k; read();
+    if (a === 'ok') { if (await commit()) L1.close(); return; }
+    if (a === 'again') { if (await commit()) { toast(t('a.registered', {n: s.name})); s = {id: uid(), name: '', club: s.club, songs: [], fp: null, sp: null}; isNew = true; draw(); body.querySelector('input').focus(); } return; }
+    if (a === 'del') { if (await delSkaters([s.id])) L1.close(); return; }
+    if (a === 'play') return playPreview(b.dataset.id);
+    if (a === 'pick') { const v = await pickTrack(t(k === 'fp' ? 'a.pickFP' : 'a.pickSP'), {cur: s[k]}); if (!v) return; setSlot(s, k, v); }
+    else if (a === 'off') s[k] = null; else if (a === 'to') setSlot(s, k, b.dataset.id);
+    else if (a === 'rm') s.songs = s.songs.filter(x => x !== b.dataset.id);
+    else if (a === 'more') { const v = await pickTrack(t('a.addOther')); if (!v) return; if (!s.songs.includes(v)) s.songs.push(v); }
+    else return;
+    draw(); if (!isNew) await saveSk(s);
+  });
+}
+
+/* ========== 曲をスケーターに割り当てる(ファイル名から見当をつける)========== */
+const PG_RE = [['SP', /(^|[^a-z])(sp|short)([^a-z]|$)|ショート|しょーと/i], ['FP', /(^|[^a-z])(fp|fs|free)([^a-z]|$)|フリー|ふりー/i]];
+function guessOf(tr) {
+  const src = tr.title.normalize('NFKC'), pg = PG_RE.find(([, r]) => r.test(src))?.[0] || null;
+  const hit = skaters.filter(s => s.name && norm(src).includes(norm(s.name))).sort((a, b) => b.name.length - a.name.length)[0];
+  if (hit) return {sk: hit.id, pg};
+  const parts = src.replace(/(^|[^A-Za-z])(SP|FP|FS|short|free)(?=[^A-Za-z]|$)/gi, '$1 ').replace(/ショート|フリー/g, ' ').split(/[\s_\-‐–—・、,.()[\]{}「」【】]+/).filter(x => x && !/^\d+$/.test(x));
+  // FP/SP の印か区切りがあるときだけ、名前らしい部分を新しいスケーターの候補にする
+  if (!parts.length || (!pg && parts.length < 2)) return {sk: '', pg};
+  return {sk: '', pg, name: parts.find(x => /^[ぁ-んー]{2,8}$/.test(x)) || (pg ? parts[0] : '')};
+}
+function openAssign(ids) {
+  const rows = ids.map(byId).filter(Boolean).map(tr => { const g = guessOf(tr); return {tr, sk: g.sk, name: g.name || '', pg: g.pg}; });
+  if (!rows.length) return;
+  // 同じ人の2曲目以降は、空いているほうに入れる
+  const used = {}; for (const r of rows) { const k = r.sk || (r.name && 'n:' + r.name); if (!k) { r.pg ||= 'FP'; continue; } const s = skById(r.sk), u = used[k] ||= {FP: s?.fp, SP: s?.sp}; if (!r.pg) r.pg = !u.FP ? 'FP' : !u.SP ? 'SP' : ''; if (r.pg) u[r.pg] = r.tr.id; }
+  const L1 = openSheet(t('a.assignT'), `<p class="mut">${t('a.assignD')}</p><div class="asl"></div>`, {cls: 'wide', foot: `<label class="fld inl" data-nc hidden><span>${t('a.newClub')}</span><input type="text" list="clubList" data-club></label><span class="sp"></span><button class="q" data-x>${t('a.later')}</button><button class="pri" data-a="ok"></button>`});
+  const list = L1.box.querySelector('.asl'), okB = L1.box.querySelector('[data-a=ok]');
+  const who = r => r.sk ? skById(r.sk)?.name : r.name;
+  const draw = () => {
+    list.innerHTML = rows.map((r, i) => `<div class="asr${who(r) ? '' : ' none'}" data-i="${i}"><div class="as1"><b>${esc(r.tr.title)}</b><small class="n">${fmt(tLen(r.tr))}</small></div>
+      <button class="pickb${who(r) ? '' : ' no'}" data-a="who"><span>${who(r) ? esc(who(r)) : t('a.noOne')}</span>${!r.sk && r.name ? `<small>${t('a.newTag')}</small>` : ''}</button>
+      <span class="seg">${['FP', 'SP', ''].map(p => `<button data-a="pg" data-p="${p}" class="${r.pg === p ? 'on' : ''}">${p || t('a.other')}</button>`).join('')}</span></div>`).join('');
+    const n = rows.filter(who).length; okB.disabled = !n; okB.textContent = t('a.assignN', {n}); L1.box.querySelector('[data-nc]').hidden = !rows.some(r => !r.sk && r.name);
+  };
+  draw();
+  L1.box.addEventListener('click', async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return; const r = rows[b.closest('.asr')?.dataset.i];
+    if (b.dataset.a === 'pg') { r.pg = b.dataset.p; draw(); }
+    if (b.dataset.a === 'who') {
+      const v = await pickSkater(t('a.whoFor', {s: r.tr.title}), {cur: r.sk || undefined, extra: [{v: '+', label: t('a.newSkName')}, ...[...new Set(rows.filter(x => !x.sk && x.name && x !== r).map(x => x.name))].map(n => ({v: 'n:' + n, label: n, sub: t('a.newTag')})), {v: '', label: t('a.noOne')}]});
+      if (v === undefined) return;
+      if (v === '+') { const n = await askText(t('a.newSkName'), r.name || '', {ok: t('a.decide')}); if (!n) return; const ex = skaters.find(s => norm(s.name) === norm(n)); r.sk = ex ? ex.id : ''; r.name = ex ? '' : n; }
+      else if (v.startsWith('n:')) { r.sk = ''; r.name = v.slice(2); } else { r.sk = v; r.name = ''; }
+      draw();
+    }
+    if (b.dataset.a === 'ok') {
+      const club = L1.box.querySelector('[data-club]').value.trim(), made = {}, touched = new Set(); let n = 0;
+      for (const r of rows) {
+        let s = r.sk ? skById(r.sk) : null;
+        if (!s && r.name) { s = made[norm(r.name)] ||= {id: uid(), name: r.name, club, songs: [], fp: null, sp: null}; if (!skaters.includes(s)) skaters.push(s); }
+        if (!s) continue; n++;
+        if (r.pg) setSlot(s, r.pg.toLowerCase(), r.tr.id); else if (!s.songs.includes(r.tr.id)) s.songs.push(r.tr.id);
+        touched.add(s);
+      }
+      await txm(['skaters'], 'readwrite', ss => { touched.forEach(s => ss.put(s)); });
+      sel.clear(); L1.close(); sortSk(); renderAll(); updateNp();
+      const list = [...touched]; toast(t('a.assigned', {n, m: list.length}), 6000, {label: t('a.toOrderAll'), run: () => { const inn = new Set(curP()?.ids || []); const add = list.filter(s => !inn.has('s:' + s.id)); add.length ? addEntries(add.map(s => 's:' + s.id), add[0].name) : toast(t('a.allIn')); }});
+    }
+  });
+}
+async function afterImport(ids) { await askConvert(ids); ids = ids.filter(byId); if (ids.length && !locked() && !layers.length) openAssign(ids); }
+
+/* ========== スマホから受け取る(画面のコード)========== */
+const loaded = {};
+const loadJs = (src, ok) => ok() ? Promise.resolve(true) : (loaded[src] ||= new Promise(res => { const s = document.createElement('script'); s.src = src; s.onload = () => res(!!ok()); s.onerror = () => { delete loaded[src]; s.remove(); res(false); }; document.head.appendChild(s); }));
+async function receiveDlg() {
+  if (guard()) return;
+  const cs = [...new Set(tracks.flatMap(x => x.cats))].sort(catCmp), last = LS.get('dest') || '';
+  let cat = await openPicker(t('a.destT'), cs.map(c => ({v: c, label: c})), {cur: last || UNC, extra: [{v: UNC, label: t('uncat')}, {v: '+', label: t('a.newCat')}]});
+  if (cat === undefined) return;
+  if (cat === '+') { cat = sNorm(await askText(t('link.destNewQ'), '', {ok: t('a.decide')}) || ''); if (!cat) return; }
+  if (cat === UNC || UNCAT_WORDS.has(cat)) cat = '';
+  LS.set('dest', cat);
+  if (!(await loadJs('optical.js', () => window.OtobacoOptical))) return toast(t('link.noMod'), 4500);
+  await loadJs('qr.js', () => window.OBA_QR);
+  const sink = receiveSink(cat);
+  window.OtobacoOptical.openReceive({url: new URL('code.html', location.href).href.split('#')[0].split('?')[0], qr: window.OBA_QR, destLabel: catLabel(cat || UNC), onFile: sink.onFile, onDone: sink.onDone});
+}
+let dropN = 0;
+addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dropN++; $('drop').classList.add('on'); } });
+addEventListener('dragleave', () => { if (--dropN <= 0) { dropN = 0; $('drop').classList.remove('on'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dropN = 0; $('drop').classList.remove('on'); const f = [...(e.dataTransfer?.files || [])]; if (!f.length) return; if (f.length === 1 && f[0].name.endsWith(BK_EXT)) { openSettings('backup'); bkRestore(f[0]); } else importFiles(f); });
+
+/* ========== 見切れた文字を流して表示 ========== */
+const MQ_SEL = '#ordList .oi.now .os em, #now .nm em, #after .am em';
+let mqT = 0;
+function marquee() {
+  cancelAnimationFrame(mqT); mqT = requestAnimationFrame(() => {
+    for (const x of document.querySelectorAll(MQ_SEL)) {
+      const o = x.firstElementChild; if (o?.classList.contains('mq')) o.replaceWith(...o.childNodes); x.classList.remove('mqon');
+      const over = x.scrollWidth - x.clientWidth; if (!S.marquee || over <= 3) continue;
+      const w = document.createElement('span'); w.className = 'mq'; w.append(...x.childNodes); x.appendChild(w); x.classList.add('mqon');
+      w.style.setProperty('--d', `-${over + 6}px`); w.style.setProperty('--t', `${Math.max(5, over / 28 + 3).toFixed(1)}s`);
+    }
+  });
+}
+
+/* ========== 時計 ========== */
+const LOCALE = {ja: 'ja-JP', en: 'en-US', ko: 'ko-KR', zht: 'zh-TW', zhs: 'zh-CN'};
+function tickClock() {
+  const d = new Date(); $('clkT').innerHTML = `${pad2(d.getHours())}:${pad2(d.getMinutes())}<i>${pad2(d.getSeconds())}</i>`;
+  try { $('clkD').textContent = d.toLocaleDateString(LOCALE[L], {month: 'numeric', day: 'numeric', weekday: 'short'}); } catch {}
+  if (pracOn) $('prEl').textContent = fmt((Date.now() - pracT0) / 1000);
+  if (d.getSeconds() === 0 && au.paused) renderCalc();
+  setTimeout(tickClock, 1005 - d.getMilliseconds());
+}
+
+/* ========== 練習モード(誤操作を防ぎ、大きなボタンで運営する)========== */
+let pracOn = false, pracT0 = 0, prSnap = null;
+const locked = () => pracOn && S.pracLock;
+const readSessions = () => { try { return JSON.parse(LS.get('sessions') || '[]'); } catch { return []; } };
+function pracLook() { document.body.classList.toggle('prac', pracOn); document.body.classList.toggle('locked', locked()); if (locked() && libOpen()) setView('rink'); renderPl(); renderStage(); undoBtn(); requestAnimationFrame(sizeRink); }
+function openPrac() {
+  const p = curP(); if (!p?.ids.length) return toast(t('a.needOrder'), 3500);
+  closePop(); layers.slice().forEach(x => x.close()); pracOn = true; pracT0 = Date.now(); prSnap = null; plSelSet.clear();
+  LS.set('prac', JSON.stringify({t0: pracT0})); logOp(t('op.pracStart', {p: p.name})); pracLook(); toast(t(S.pracLock ? 'a.pracOnLock' : 'a.pracOn'), 3500);
+}
+async function pracEnd() {
+  if (!(await askBox(t('prac.endQ'), {ok: t('a.pracEnd')}))) return;
+  const s = readSessions(); s.push({t0: pracT0, t1: Date.now(), ops: opsLog.filter(o => o.t >= pracT0).length}); LS.set('sessions', JSON.stringify(s.slice(-20))); LS.del('prac');
+  logOp(t('op.pracEnd')); pracOn = false; pracLook(); toast(t('prac.ended', {m: Math.round((Date.now() - pracT0) / 60000)}), 3500);
+}
+function tapConfirm(btn, fn) {
+  if (!S.pracConfirm) return fn();
+  const lab = btn.querySelector('.lb');
+  if (btn.dataset.arm) { clearTimeout(+btn.dataset.arm); delete btn.dataset.arm; btn.classList.remove('arm'); lab.textContent = btn.dataset.lab; fn(); return; }
+  btn.dataset.lab = lab.textContent; btn.classList.add('arm'); lab.textContent = t('prac.again');
+  btn.dataset.arm = String(setTimeout(() => { delete btn.dataset.arm; btn.classList.remove('arm'); lab.textContent = btn.dataset.lab; }, 3000));
+}
+function snap() { const p = curP(); prSnap = {pl: ctxPl(), qi, prog: p?.prog, round: p?.round}; }
+async function undoNav() {
+  const s = prSnap; if (!s) return toast(t('prac.noUndo')); const p = pls.find(x => x.id === s.pl) || curP(); if (!p) return;
+  await patchPl(p, {prog: s.prog || 'FP', round: s.round || 1});
+  if (ctx?.type === 'pl' && ctx.id === p.id && s.qi >= 0 && s.qi < queue.length) { cancelGap(); playAt(s.qi, false); }
+  renderPl(); updateNp(); logOp(t('op.undo')); prSnap = null; toast(t('a.wentBack'), 3500);
+}
+function prTimes(pl) { $('prEnd').textContent = pl && !shuffle ? clock(new Date(Date.now() + pl.end * 1000)) : '--:--'; }
+const opsHtml = () => opsLog.slice(-40).reverse().map(o => { const d = new Date(o.t); return `<li><b class="n">${pad2(d.getHours())}:${pad2(d.getMinutes())}</b><span>${esc(o.x)}</span></li>`; }).join('') || `<li>${t('a.noLog')}</li>`;
+function renderOps() { const x = document.getElementById('opsUl'); if (x) x.innerHTML = opsHtml(); }
+$('bPrac').onclick = openPrac; $('prExit').onclick = pracEnd; $('prUndo').onclick = undoNav;
+$('prLog').onclick = () => openPop($('prLog'), `<ol class="ops" id="opsUl">${opsHtml()}</ol>`, null, 'msg');
+
+/* ========== キーボード ========== */
+const comboOf = e => (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + e.code;
+const keyLabel = c => c.split('+').map(x => ({ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Space: 'Space'})[x] || x.replace(/^Key/, '').replace(/^Digit/, '')).join(' + ');
+const ACTIONS = {
+  play: () => { toggle(); renderStage(); }, next: goNext, prev: goPrev,
+  fwd: () => { if (curUrl) seekTo(au.currentTime + S.seekSec); }, back: () => { if (curUrl) seekTo(au.currentTime - S.seekSec); },
+  volUp: () => setVol(volume + 0.05), volDown: () => setVol(volume - 0.05),
+  prog: () => { const p = curP(); if (p) setProg((p.prog || 'FP') === 'FP' ? 'SP' : 'FP'); }, stop: () => { emergencyStop(); renderStage(); }
+};
+let keyCap = null;
+addEventListener('keydown', e => {
+  if (keyCap) {
+    e.preventDefault(); e.stopPropagation(); if (/^(Shift|Control|Alt|Meta)/.test(e.code)) return;
+    if (e.code !== 'Escape') { const c = comboOf(e); for (const k in S.keys) if (S.keys[k] === c) S.keys[k] = ''; S.keys[keyCap] = c; saveS(); }
+    keyCap = null; renderSetBody(); return;
+  }
+  if (e.defaultPrevented || layers.length || document.querySelector('.obo-back') || e.target.closest?.('input:not([type=range]),select,textarea')) return;
+  const c = comboOf(e), a = Object.keys(S.keys).find(k => S.keys[k] === c);
+  if (a) { e.preventDefault(); e.stopPropagation(); if (e.repeat && !['fwd', 'back', 'volUp', 'volDown'].includes(a)) return; ACTIONS[a](); }
+}, true);
+
+/* ========== 設定 ========== */
+const EQ_PRESETS = {flat: [0, 0, 0, 0, 0], bass: [6, 3, 0, 0, 1], vocal: [-2, 0, 3, 4, 2], rink: [-3, -2, 0, 2, 3], small: [4, 2, 0, 1, 2]};
+const SET = [
+  {id: 'play', icon: 'play', items: [{k: 'autoNext', type: 'sw'}, {k: 'fadeIn', type: 'sw', num: {k: 'fadeInSec', min: 0.5, max: 5, step: 0.5}}, {k: 'fadeOut', type: 'sw', num: {k: 'fadeOutSec', min: 0.5, max: 5, step: 0.5}}, {k: 'cdOn', type: 'sw', extra: 'cd'}, {k: 'seekSec', type: 'seg', opts: [5, 10, 15]}, {k: 'speak', type: 'sw', extra: 'speakTest'}]},
+  {id: 'prac', icon: 'prac', items: [{k: 'pracLock', type: 'sw'}, {k: 'pracConfirm', type: 'sw'}, {type: 'prac'}]},
+  {id: 'tracks', icon: 'note', items: [{k: 'silence', type: 'sw', extra: 'scan'}, {k: 'trackVol', type: 'sw'}, {k: 'smartSort', type: 'sw'}, {k: 'yomiOn', type: 'sw'}, {k: 'convQ', type: 'seg', opts: ['hi', 'lo'], extra: 'conv'}]},
+  {id: 'sound', icon: 'eq', items: [{k: 'eqOn', type: 'sw', extra: 'eq'}]},
+  {id: 'display', icon: 'eye', items: [{k: 'mode', type: 'seg', opts: ['auto', 'light', 'dark']}, {k: 'fs', type: 'seg', opts: ['s', 'm', 'l', 'xl']}, {k: 'den', type: 'seg', opts: ['compact', 'normal', 'comfy']}, {k: 'nextBig', type: 'sw'}, {k: 'rowTime', type: 'seg', opts: ['clock', 'cum']}, {k: 'catView', type: 'seg', opts: ['list', 'icon']}, {k: 'catIcon', type: 'seg', opts: ['s', 'm', 'l'], when: () => S.catView === 'icon'}, {k: 'clock', type: 'sw'}, {k: 'marquee', type: 'sw'}]},
+  {id: 'backup', icon: 'backup', items: [{type: 'backup'}, {k: 'bkAuto', type: 'sw'}, {k: 'bkRemind', type: 'seg', opts: [0, 7, 14, 30]}]},
+  {id: 'keys', icon: 'key', items: [{type: 'keys'}]},
+  {id: 'lang', icon: 'globe', items: [{k: 'lang', type: 'seg', opts: ['ja', 'en', 'ko', 'zht', 'zhs']}]},
+  {id: 'diag', icon: 'shield', items: [{type: 'diag'}]},
+  {id: 'about', icon: 'info', items: [{type: 'about'}, {k: 'updMode', type: 'seg', opts: ['ask', 'auto']}]}
+];
+let setL = null, setCat = 'play';
+function openSettings(cat) {
+  closePop(); if (cat) setCat = cat;
+  if (!setL) {
+    setL = openLayer('sheet set', `<nav id="setNav"></nav><div class="setm"><div class="sh"><h2 id="setT"></h2><button class="ib" data-x aria-label="${esc(t('close'))}">${ic('x')}</button></div><div class="sb" id="setB"></div></div>`, {onClose: () => { setL = null; keyCap = null; }});
+    $('setNav').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { setCat = b.dataset.c; keyCap = null; renderSettings(); $('setB').scrollTop = 0; } };
+    $('setB').addEventListener('click', onSetClick); $('setB').addEventListener('input', onSetInput);
+  }
+  renderSettings();
+}
+function renderSettings() {
+  if (!setL) return;
+  $('setNav').innerHTML = SET.map(c => `<button data-c="${c.id}" class="${c.id === setCat ? 'on' : ''}">${ic(c.icon)}<span>${t(c.id === 'prac' ? 'a.prac' : 'cat.' + c.id)}</span></button>`).join(''); renderSetBody();
+}
+function swHtml(k) { return `<button class="sw${S[k] ? ' on' : ''}" data-sw="${k}" role="switch" aria-checked="${!!S[k]}" aria-label="${esc(t('set.' + k))}"><i></i></button>`; }
+const segHtml = (k, opts) => `<span class="seg">${opts.map(v => `<button data-seg="${k}" data-v="${v}" class="${String(S[k]) === String(v) ? 'on' : ''}">${esc(t('opt.' + k + '.' + v))}</button>`).join('')}</span>`;
+const setRow = (b, d, c, more = '') => `<div class="set-r"><div class="set-l"><b>${b}</b>${d ? `<span class="set-d">${d}</span>` : ''}</div><div class="set-c">${c || ''}</div>${more}</div>`;
+function renderSetBody() {
+  if (!setL) return;
+  const c = SET.find(x => x.id === setCat); $('setT').textContent = t(c.id === 'prac' ? 'a.prac' : 'cat.' + c.id);
+  $('setB').innerHTML = c.items.filter(i => !i.when || i.when()).map(it => {
+    if (it.type === 'keys') return `<p class="set-d">${t('keysDesc')}</p>` + Object.keys(KEY_DEF).map(a => setRow(t('act.' + a), '', `<kbd class="${keyCap === a ? 'cap' : ''}">${keyCap === a ? t('pressKey') : S.keys[a] ? esc(keyLabel(S.keys[a])) : t('unset')}</kbd><button class="q sm" data-key="${a}">${t('change')}</button>`)).join('') + `<div class="set-r"><button class="q" data-act="keysReset">${t('resetDefault')}</button></div>`;
+    if (it.type === 'backup') return setRow(t('bk.exp'), `${t('a.bkExpD')}<br>${t('bk.sum2', {a: tracks.length, b: skaters.length, c: pls.length, d: bkMB(tracks.reduce((x, y) => x + (y.size || 0), 0))})}<br>${esc(bkLastText())}`, `<button class="pri" data-act="bkSave">${ic('backup')}${t('bk.save')}</button>${bkCanShare() ? `<button class="q" data-act="bkShare">${ic('share')}${t('bk.share')}</button>` : ''}`)
+      + setRow(t('bk.imp'), t('a.bkImpD'), `<button class="q" data-act="bkPick">${ic('folder')}${t('bk.pick')}</button><button class="q" data-act="bkCheck">${ic('shield')}${t('bk.check')}</button>`)
+      + setRow(t('a.shareT'), t('a.shareD'), '')
+      + (old ? setRow(t('a.oldT'), t(old.any ? 'a.oldD' : 'a.oldD0', old), (old.any ? `<button class="q" data-act="oldAdd">${ic('add')}${t('a.oldAdd')}</button>` : '') + `<button class="q" data-act="oldDel">${ic('trash')}${t('a.del')}</button>`) : '')
+      + `<div class="bkprog" id="bkProgW" hidden><i class="bkbar"><i id="bkBar"></i></i><button class="q sm" data-act="bkCancel">${t('bk.cancel')}</button></div><p class="bkmsg" id="bkMsg" aria-live="polite"></p>`;
+    if (it.type === 'prac') { const s = readSessions(); return s.length ? setRow(t('prac.hist'), s.slice(-5).reverse().map(x => `${esc(new Date(x.t0).toLocaleString(LOCALE[L]))}　${t('prac.min', {n: Math.round((x.t1 - x.t0) / 60000)})}`).join('<br>'), '') : ''; }
+    if (it.type === 'diag') return `<div id="diagBody"><p class="set-d">${t('diag.loading')}</p></div>`;
+    if (it.type === 'about') return setRow(t('appName'), `${t('version')} ${VERSION}`, '') + setRow(t('a.help'), t('a.helpD'), `<button class="q" data-act="tut">${t('open')}</button>`) + setRow(t('storage'), esc(storeTxt), '');
+    const k = it.k; let more = '';
+    if (it.num && S[k]) more = `<div class="set-sub"><span>${t('set.' + it.num.k)}</span><span class="stp"><button data-num="${it.num.k}" data-d="-${it.num.step}" data-min="${it.num.min}" data-max="${it.num.max}">−</button><b>${secTxt(S[it.num.k])}</b><button data-num="${it.num.k}" data-d="${it.num.step}" data-min="${it.num.min}" data-max="${it.num.max}">+</button></span></div>`;
+    if (it.extra === 'cd' && S.cdOn) more = `<div class="set-sub"><span>${t('set.cdSec')}</span>${segHtml('cdSec', [3, 5, 10])}</div>`;
+    if (it.extra === 'conv') more = `<div class="set-sub" id="ffInfo"></div>`;
+    if (it.extra === 'scan' && S.silence) more = `<div class="set-sub"><span id="scanInfo"></span><button class="q sm" data-act="scan">${t('scanNow')}</button></div>`;
+    if (it.extra === 'speakTest' && S.speak) more = `<div class="set-sub"><span>${t('speakNote')}</span><button class="q sm" data-act="speakTest">${t('speakTest')}</button></div>`;
+    if (it.extra === 'eq') more = `<div class="eq${S.eqOn ? '' : ' off'}">${EQF.map(([f], i) => `<label><b class="n">${S.eq[i] > 0 ? '+' : ''}${S.eq[i]}</b><input type="range" min="-12" max="12" step="1" value="${S.eq[i]}" data-eq="${i}" ${S.eqOn ? '' : 'disabled'}><span>${f >= 1000 ? f / 1000 + 'k' : f}Hz</span></label>`).join('')}</div><div class="set-sub"><span>${t('presets')}</span><span class="row wrap">${Object.keys(EQ_PRESETS).map(p => `<button class="q sm" data-eqp="${p}" ${S.eqOn ? '' : 'disabled'}>${t('eqp.' + p)}</button>`).join('')}</span></div>`;
+    return setRow(t('set.' + k), t('set.' + k + '.d'), it.type === 'sw' ? swHtml(k) : segHtml(k, it.opts), more);
+  }).join('');
+  $('setB').querySelectorAll('input[type=range]').forEach(fill); updScanInfo(); updConvUI();
+  if (c.id === 'diag') { diagBusy = false; diagFill(); }
+}
+function setVal(k, v) {
+  S[k] = v; saveS();
+  if (['mode', 'fs', 'den', 'clock'].includes(k)) { applyLook(); requestAnimationFrame(sizeRink); }
+  if (k === 'lang') { L = v; relabel(); renderSettings(); return; }
+  if (k === 'eqOn') applyEq(); if (k === 'trackVol') applyTrackGain();
+  if (k === 'smartSort') sortTracks(); if (k === 'silence' && v) scanSilence();
+  if (k === 'speak' && v && 'speechSynthesis' in window) speechSynthesis.getVoices();
+  if (k === 'pracLock') pracLook();
+  renderAll(); renderSetBody();
+}
+function onSetClick(e) {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.sw) return setVal(d.sw, !S[d.sw]);
+  if (d.seg) return setVal(d.seg, isNaN(+d.v) ? d.v : +d.v);
+  if (d.num) return setVal(d.num, Math.max(+d.min, Math.min(+d.max, Math.round((S[d.num] + +d.d) * 2) / 2)));
+  if (d.key) { keyCap = d.key; b.blur(); return renderSetBody(); }
+  if (d.eqp) { S.eq = EQ_PRESETS[d.eqp].slice(); saveS(); applyEq(); return renderSetBody(); }
+  const a = d.act; if (!a) return;
+  if (a === 'keysReset') { S.keys = {...KEY_DEF}; saveS(); renderSetBody(); }
+  if (a === 'tut') { setL.close(); openTut(0); } if (a === 'scan') scanSilence(true); if (a === 'ffPrep') ffPrepare(); if (a === 'convAll') convert(tracks.filter(needsConv).map(x => x.id));
+  if (a === 'bkSave') bkExport(false); if (a === 'bkShare') bkExport(true); if (a === 'bkCancel') bkStop = true; if (a === 'oldAdd') oldAdd(); if (a === 'oldDel') oldDel();
+  if (a === 'bkPick' || a === 'bkCheck') { bkMode = a === 'bkPick' ? 'restore' : 'check'; $('fBk').click(); }
+  if (a === 'speakTest') speakName({name: t('ex.skA')}, 'FP');
+  if (a.startsWith('diag') || a === 'cacheRebuild') diagAct(a);
+}
+function onSetInput(e) { const r = e.target; if (r.dataset.eq == null) return; S.eq[+r.dataset.eq] = +r.value; saveS(); applyEq(); fill(r); r.parentElement.querySelector('b').textContent = (+r.value > 0 ? '+' : '') + r.value; }
+$('bSet').onclick = () => openSettings();
+
+/* ========== 診断 ========== */
+const SHELL = {db: 'otobaco-alpha-shell', store: 'f'};
+async function shellStatus() { // オフライン用のファイルがそろっているか
+  try {
+    const d = await new Promise((res, rej) => { const r = indexedDB.open(SHELL.db); r.onupgradeneeded = () => r.transaction.abort(); r.onsuccess = () => res(r.result); r.onerror = e => { e.preventDefault(); rej(r.error); }; });
+    const keys = await idbRead(d, SHELL.store, st => st.getAllKeys()); d.close(); return keys.filter(k => k.startsWith(VERSION + '/')).length;
+  } catch { return 0; }
+}
+async function diagInfo() {
+  const d = {app: 'Otobaco alpha', version: VERSION, schema: SCHEMA, time: new Date().toISOString(), ua: navigator.userAgent, lang: L, online: navigator.onLine, practice: pracOn}, l = await storageLevel();
+  d.storage = l ? {usageMB: Math.round(l.usage / 1e6), quotaMB: Math.round(l.quota / 1e6), freeMB: Math.round(l.free / 1e6), low: l.low} : null;
+  try { d.persisted = await navigator.storage.persisted(); } catch { d.persisted = null; }
+  try { const r = await checkIntegrity(); d.integrity = {ok: r.ok, tracks: r.tracks, files: r.files, skaters: r.skaters, playlists: r.playlists, noFile: r.noFile.length, orphan: r.orphan.length, badRef: r.badSkRef + r.badPlRef}; } catch (e) { d.integrity = {ok: false, error: scrub(e?.message || e)}; }
+  d.sw = !!navigator.serviceWorker?.controller; d.offlineFiles = await shellStatus(); d.converter = ffState; d.audio = actx?.state || 'none';
+  const lb = lastBk(); d.lastBackup = lb ? new Date(lb).toISOString() : null; d.errors = readLog().slice(-20); return d;
+}
+let diagBusy = false;
+async function diagFill() {
+  if (!document.getElementById('diagBody') || diagBusy) return; diagBusy = true;
+  try {
+    const d = await diagInfo(), x = document.getElementById('diagBody'); if (!x) return;
+    const row = (k, v, bad) => `<div class="dg${bad ? ' bad' : ''}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`, I = d.integrity, st = d.storage;
+    x.innerHTML = row(t('diag.ver'), VERSION) + row(t('diag.storage'), st ? t('diag.storageV', {u: st.usageMB, q: st.quotaMB, f: st.freeMB}) : '—', st?.low) + row(t('diag.persist'), d.persisted ? t('diag.yes') : t('diag.no'), d.persisted === false)
+      + row(t('diag.counts'), `${t('songs')} ${I.tracks ?? '?'} / ${t('skaters')} ${I.skaters ?? '?'} / ${t('playlist')} ${I.playlists ?? '?'}`) + row(t('diag.integ'), I.ok ? t('diag.ok') : t('diag.integBad', {a: I.noFile || 0, b: I.orphan || 0, c: I.badRef || 0}), !I.ok)
+      + row(t('diag.offline'), d.sw && d.offlineFiles ? t('diag.ok') : t('diag.swOff'), !(d.sw && d.offlineFiles)) + row(t('diag.lastbk'), bkLastText()) + row(t('diag.conv'), t(ffState === 'ready' ? 'cv.st.ready' : ffState === 'error' ? 'cv.st.error' : 'cv.st.none'))
+      + `<h3>${t('diag.errors')}</h3>` + (d.errors.length ? `<ul class="dlog">${d.errors.slice().reverse().map(e => `<li><small>${esc(new Date(e.t).toLocaleString())}</small> ${esc(e.a)}: ${esc(e.m)}${e.i ? ' (' + esc(e.i) + ')' : ''}</li>`).join('')}</ul>` : `<p class="set-d">${t('diag.noErr')}</p>`)
+      + `<div class="row wrap">${I.ok ? '' : `<button class="pri" data-act="diagRepair">${t('diag.repair')}</button>`}<button class="q" data-act="diagRun">${t('diag.rerun')}</button><button class="q" data-act="diagExport">${t('diag.export')}</button><button class="q" data-act="diagClear">${t('diag.clear')}</button><button class="q" data-act="cacheRebuild">${t('diag.rebuild')}</button></div><p class="set-d">${t('diag.privacy')}</p><p class="bkmsg" id="diagMsg" aria-live="polite"></p>`;
+  } catch (e) { const x = document.getElementById('diagBody'); if (x) x.textContent = e?.message || e; } finally { diagBusy = false; }
+}
+async function diagAct(a) {
+  const msg = m => { const x = document.getElementById('diagMsg'); if (x) x.textContent = m; };
+  if (a === 'diagRun') return diagFill();
+  if (a === 'diagExport') { bkDownload(new File([JSON.stringify(await diagInfo(), null, 2)], `otobaco-alpha-diag-${bkStamp()}.json`, {type: 'application/json'})); return msg(t('diag.exported')); }
+  if (a === 'diagClear') { LS.del('log'); return diagFill(); }
+  if (a === 'diagRepair') { if (guard() || !(await askBox(t('diag.repairQ'), {ok: t('diag.repair')}))) return; try { const r = await repairData(); dropUndo(); renderAll(); msg(t('diag.repaired', {a: r.orphans, b: r.sk, c: r.pl})); setTimeout(diagFill, 1200); } catch (e) { msg(String(e?.message || e)); } return; }
+  if (a === 'cacheRebuild') { if (!navigator.onLine) return msg(t('diag.needNet')); if (!(await askBox(t('diag.rebuildQ')))) return; try { const r = await navigator.serviceWorker?.getRegistration?.(); await r?.unregister(); await new Promise(res => { const q = indexedDB.deleteDatabase(SHELL.db); q.onsuccess = q.onerror = q.onblocked = res; }); } catch (e) { logErr('sw', e); } location.reload(); }
+}
+
+/* ========== 使い方 ========== */
+const TUT_SEL = [null, '#bAddSrc', '#libList', '#order', '#ordList', '#rndRow', '#dock', '#bPrac', '#bSet'], TUT_VIEW = {1: 'songs', 2: 'sk', 3: 'sk', 4: 'sk'};
+let tutHl = null;
+function openTut(i = 0) {
+  if (locked()) return toast(t('prac.locked')); const pages = TUT[L] || TUT.ja, back0 = view;
+  const L1 = openLayer('sheet tut', '', {back: 'clear', onClose: () => { tutHl?.classList.remove('hl'); tutHl = null; LS.set('seen', '1'); setView(back0); }});
+  const show = k => {
+    i = Math.max(0, Math.min(pages.length - 1, k)); const [h, b] = pages[i]; setView(TUT_VIEW[i] || 'rink');
+    L1.box.innerHTML = sheetHtml(h, b, `<span class="cnt">${i + 1} / ${pages.length}</span><span class="sp"></span>${i ? `<button class="q" data-g="-1">${t('prev')}</button>` : ''}<button class="pri" data-g="1">${i === pages.length - 1 ? t('a.done') : t('next')}</button>`);
+    tutHl?.classList.remove('hl'); tutHl = TUT_SEL[i] ? document.querySelector(TUT_SEL[i]) : null; tutHl?.classList.add('hl');
+    L1.box.classList.toggle('lft', !!tutHl && tutHl.getBoundingClientRect().left > innerWidth / 2 - 60);
+  };
+  L1.box.addEventListener('click', e => { const g = e.target.closest('[data-g]')?.dataset.g; if (!g) return; i + +g >= pages.length ? L1.close() : show(i + +g); });
+  L1.box.addEventListener('keydown', e => { if (e.key === 'ArrowRight' && i < pages.length - 1) show(i + 1); if (e.key === 'ArrowLeft') show(i - 1); });
+  show(i); L1.box.focus();
+}
+$('bHelp').onclick = () => openTut(0);
+
+/* ========== 起動 ========== */
+let persistNG = false, storeTxt = '';
+async function storage() { const l = await storageLevel(); if (!l) return; const mb = x => x > 1e9 ? (x / 1e9).toFixed(1) + 'GB' : Math.round(x / 1e6) + 'MB'; storeTxt = t('storeUse', {u: mb(l.usage), f: mb(l.free)}) + (persistNG ? ' ' + t('notPersistT') : ''); }
+const netChip = () => { $('net').hidden = navigator.onLine; $('net').textContent = t('net.off'); $('net').title = t('net.offT'); };
+addEventListener('online', netChip); addEventListener('offline', netChip);
+function relabel() { applyI18n(); netChip(); uiGaps(); setPP(); renderAll(); updateNp(); storage(); }
+function bkReminder() {
+  if (!S.bkRemind || !tracks.length) return; let first = +LS.get('first') || 0; if (!first) { first = Date.now(); LS.set('first', String(first)); }
+  if (LS.get('bkr') === new Date().toDateString()) return; const days = Math.floor((Date.now() - (lastBk() || first)) / 86400000);
+  if (days >= S.bkRemind) { LS.set('bkr', new Date().toDateString()); setTimeout(() => toast(t('a.bkRemind', {n: days}), 8000, {label: t('a.open'), run: () => openSettings('backup')}), 2500); }
+}
+(async () => {
+  applyLook(); applyI18n(); netChip(); tickClock(); setView('rink');
+  try { db = await openDB(); } catch (e) { logErr('db', e, 'open'); toast(t('noStorage'), 8000); return; }
+  try { if (navigator.storage?.persist && !(await navigator.storage.persist())) persistNG = true; } catch {}
+  tracks = await getAll('tracks'); try { await migrate(); } catch (e) { logErr('db', e, 'migrate'); tracks.forEach(normTrack); } sortTracks();
+  skaters = (await getAll('skaters')).map(skNorm); sortSk(); pls = (await getAll('playlists')).map(plNorm);
+  curPl = await getOne('kv', 'curPl'); if (!pls.find(p => p.id === curPl)) curPl = pls[0]?.id || null;
+  collapsed = new Set((await getOne('kv', 'collapsed')) || []); libView = (await getOne('kv', 'libView')) === 'sk' ? 'sk' : 'songs';
+  const v = await getOne('kv', 'vol'), lm = await getOne('kv', 'limit'), g = await getOne('kv', 'gap'); if (v != null) volume = v; limit = LIMITS.includes(lm) ? lm : 0; gap = g != null ? g : 1;
+  shuffle = !!(await getOne('kv', 'shuffle')); repeat = (await getOne('kv', 'repeat')) || 0; const last = await getOne('kv', 'last');
+  uiVol(); applyFadeVal(); fill($('seek')); uiGaps(); setPP();
+  if (last?.queue?.length) {
+    ctx = last.ctx; queue = last.queue.filter(e => isSk(e) ? skById(e.slice(2)) : byId(e)); let i = queue.indexOf(last.queue[last.qi]);
+    if (queue.length === last.queue.length) i = last.qi; // 同じ人が2回出る順番でも、続きの場所を正しく戻す
+    if (i >= 0) { if (shuffle) { qi = i; makeOrder(); } playAt(i, false); }
+  }
+  renderAll(); updateNp(); storage(); sizeRink(); document.body.classList.add('ready');
+  document.fonts?.ready.then(() => { fitName(); marquee(); });
+  try { const r = JSON.parse(LS.get('prac') || 'null'); if (r?.t0) { pracOn = true; pracT0 = r.t0; pracLook(); } } catch {}
+  setTimeout(scanSilence, 1500); setTimeout(hashBackfill, 4000);
+  checkIntegrity().then(r => { if (!r.ok) { const n = r.noFile.length + r.orphan.length + r.badSkRef + r.badPlRef; logErr('db', 'integrity', String(n)); toast(t('integ.warn', {n}), 8000, {label: t('a.open'), run: () => openSettings('diag')}); } }).catch(e => logErr('db', e, 'integrity'));
+  storageLevel().then(l => { if (l?.low) toast(t('store.low'), 7000); }); bkReminder();
+  old = await oldInfo();
+  if (old?.any && !LS.get('oldAsked') && !pracOn && !isPlaying()) { LS.set('oldAsked', '1'); if (await askBox(t('a.oldQ', old), {ok: t('a.oldAdd'), no: t('a.later')})) oldAdd(true); }
+})();
+
+/* ========== アプリの更新(再生中・練習中には勝手に切り替えない)========== */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const had = !!navigator.serviceWorker.controller; let pend = false, going = false, bar = null;
+  const go = () => { if (going) return; going = true; location.reload(); }, idle = () => !isPlaying() && !wantPlay && !pracOn;
+  const offer = () => {
+    if (S.updMode === 'auto' && idle()) return go(); if (bar) return;
+    bar = el('upd', `<span>${t('upd.msg')}</span><button class="q" data-a="later">${t('upd.later')}</button><button class="pri" data-a="now">${t('upd.now')}</button>`); document.body.appendChild(bar);
+    bar.onclick = async e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'later') { bar.remove(); bar = null; } if (a === 'now' && (idle() || await askBox(t('upd.confirmPlaying'), {ok: t('upd.now')}))) go(); };
+  };
+  setInterval(() => { if (pend && S.updMode === 'auto' && idle()) go(); }, 20000);
+  navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(reg => {
+    reg.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(e => { logErr('sw', e); if (navigator.onLine) toast(t('sw.prepFail'), 7000); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { toast(t('a.offlineOk'), 4000); return; } pend = true; offer(); });
+}

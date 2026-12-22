@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>おとばこαに画面コードで送る</title>
+<link rel="icon" href="icon-note-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="曲を送る">
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f9;--card:#fff;--ink:#141a26;--sub:#5b6474;--line:#dde2ea;--acc:#1f6feb}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1117;--card:#181c24;--ink:#eef1f6;--sub:#9aa3b2;--line:#2a303b;--acc:#4c9bff}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(130px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px;margin:4px 2px 14px}
+header img{width:44px;height:44px;border-radius:11px}
+header h1{font-size:20px;margin:0;line-height:1.25}
+header small{display:block;color:var(--sub);font-size:13px;font-weight:400}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 12px}
+.card h2{font-size:15px;margin:0 0 8px;color:var(--sub)}
+.pick{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:62px;border-radius:14px;border:2px dashed var(--acc);background:transparent;color:var(--acc);font-size:19px;font-weight:700;cursor:pointer}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+ul.files{list-style:none;margin:12px 0 0;padding:0}
+ul.files li{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid var(--line);font-size:16px}
+ul.files li:first-child{border-top:0}
+ul.files .n{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+ul.files .s{color:var(--sub);font-size:13px;white-space:nowrap}
+ul.files button{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:var(--sub);font-size:22px;cursor:pointer}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;min-width:0;padding:0 2px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:16px;font-weight:700;cursor:pointer;line-height:1.2}
+.seg button small{display:block;font-size:12px;font-weight:400;color:var(--sub)}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.seg button.on small{color:#e6eeff}
+.tg{display:flex;align-items:center;gap:12px;min-height:48px;font-size:17px;font-weight:700;cursor:pointer}
+.tg input{width:24px;height:24px;accent-color:var(--acc);flex:none}
+.note{margin:8px 0 0;font-size:14px;color:var(--sub);line-height:1.6}
+#opusBr{margin-top:8px}
+ul.files .c{display:block;font-size:13px;color:var(--sub);margin-top:2px}
+ul.files .c.ok{color:#13804b}
+@media (prefers-color-scheme:dark){ul.files .c.ok{color:#36c27c}}
+.est{margin:10px 0 0;font-size:15px;line-height:1.6}
+.est b{font-size:19px}
+.warn{color:#c42b1c;font-weight:700}
+details{font-size:15px;line-height:1.7}
+summary{cursor:pointer;font-weight:700}
+details ul{padding-left:1.2em;margin:6px 0}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+.go{display:block;width:100%;max-width:560px;margin:0 auto;min-height:62px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-size:20px;font-weight:800;cursor:pointer}
+.go:disabled{opacity:.4}
+/* コード表示 */
+#disp{position:fixed;inset:0;z-index:50;background:#fff;display:none;touch-action:manipulation}
+#disp.on{display:block}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+#ctl{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.72);color:#fff;padding:20px}
+#ctl.on{display:flex}
+#ctl .box{max-width:520px;width:100%;text-align:center;line-height:1.6}
+#ctl .big{font-size:30px;font-weight:800;margin:6px 0}
+#ctl p{margin:8px 0;font-size:16px}
+#ctl .row{display:flex;gap:10px;margin-top:16px}
+#ctl .row button{flex:1;min-height:58px;border-radius:14px;border:0;font-size:18px;font-weight:800;cursor:pointer}
+#ctl .b1{background:#fff;color:#111}
+#ctl .b2{background:#c42b1c;color:#fff}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon-note-192.png" alt="">
+    <h1>おとばこαに曲を送る<small>画面のコードで送ります・Wi-Fiもネットも使いません</small></h1>
+  </header>
+
+  <section class="card">
+    <input type="file" id="f" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.wma,.aif,.aiff,.flac,.ogg,.oga,.opus,.webm">
+    <button class="pick" id="pick" type="button">♪ <span id="pickL">曲を選ぶ</span></button>
+    <ul class="files" id="list"></ul>
+  </section>
+
+  <section class="card" id="opusCard">
+    <h2>曲を軽くする</h2>
+    <label class="tg"><input type="checkbox" id="opusOn"><span>Opusに変換して送る</span></label>
+    <div class="seg" id="opusBr" hidden>
+      <button type="button" data-v="96">96k<small>軽い</small></button>
+      <button type="button" data-v="128" class="on">128k<small>おすすめ</small></button>
+      <button type="button" data-v="160">160k<small>高音質</small></button>
+    </div>
+    <p class="note" id="opusNote">mp3より新しい形式(Opus)に作り直して、ほぼ同じ聞こえ方のままファイルを小さくします。高音質の曲ほど効果が大きく、小さくならない曲はそのまま送ります。</p>
+  </section>
+
+  <section class="card">
+    <h2>マス目の細かさ</h2>
+    <div class="seg" id="dens">
+      <button type="button" data-v="L">粗い<small>読みやすい</small></button>
+      <button type="button" data-v="M" class="on">ふつう<small>おすすめ</small></button>
+      <button type="button" data-v="S">細かい<small>速い</small></button>
+      <button type="button" data-v="X">最細<small>約2倍速</small></button>
+    </div>
+    <h2 style="margin-top:14px">切り替えの速さ</h2>
+    <div class="seg" id="spd">
+      <button type="button" data-v="200">ゆっくり</button>
+      <button type="button" data-v="133" class="on">ふつう</button>
+      <button type="button" data-v="100">はやい</button>
+      <button type="button" data-v="80">最速</button>
+    </div>
+    <p class="est" id="est"></p>
+  </section>
+
+  <section class="card">
+    <details open>
+      <summary>使い方</summary>
+      <ul>
+        <li>Chromebookの画面に、カメラの映像が出ていることを確かめます。</li>
+        <li>Chromebookの画面に、速さのメーターと「おすすめ」が出ます。「上げると速くなります」と出たら、画面をタップして「止める」→設定を変えて、もう一度「コードを表示する」を押してください(続きから受け取れます)。</li>
+        <li>「コードを表示する」を押したら、<b>スマホを横向き</b>にして、<b>画面の明るさを最大</b>にします。</li>
+        <li>スマホをChromebookのカメラに向けて、20〜40cmくらいの所に<b>立てかけて固定</b>します(手で持つとぶれやすいです)。</li>
+        <li>Chromebookに「受け取りました」と出たら、スマホの画面をタップして「止める」を押します。</li>
+      </ul>
+    </details>
+    <details>
+      <summary>うまく読めないとき</summary>
+      <ul>
+        <li>「粗い」にするか、スマホを少し近づけてください。</li>
+        <li>「最細」は、スマホがカメラの映像の横幅の6〜7割くらいを占めるまで近づけると読めます。速さはChromebookの受け取り画面に出るので、くらべて一番速い組み合わせを選んでください。</li>
+        <li>照明が画面に映り込まない角度にしてください。</li>
+        <li>途中で読めない画面があっても、あとから自動で埋め合わせます。止めずに続けてください。</li>
+      </ul>
+    </details>
+  </section>
+</main>
+<div class="bar"><button class="go" id="go" type="button" disabled>コードを表示する</button></div>
+
+<div id="disp"><canvas id="cv"></canvas>
+  <div id="ctl"><div class="box">
+    <div id="prog" class="big"></div>
+    <p id="progS"></p>
+    <p>スマホを横向きにして、明るさを最大にしてください。<br>Chromebookに「受け取りました」と出たら「止める」を押します。</p>
+    <div class="row"><button class="b1" id="resume">続ける</button><button class="b2" id="stop">止める</button></div>
+  </div></div>
+</div>
+
+<script src="optical.js"></script>
+<script>
+(() => {
+  'use strict';
+  const O = window.OtobacoOptical, $ = id => document.getElementById(id);
+  const fmt = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+  const fmtT = s => { s = Math.round(s); return s >= 60 ? `${Math.floor(s / 60)}分${s % 60 ? (s % 60) + '秒' : ''}` : `${s}秒`; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  // ---- Opus への作り直し(WebCodecs の AudioEncoder を使い、Ogg Opus 形式に包む) ----
+  const OGG_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let r = i << 24; for (let k = 0; k < 8; k++) r = r & 0x80000000 ? (r << 1) ^ 0x04c11db7 : r << 1; t[i] = r >>> 0; } return t; })();
+  function oggPage(seg, flags, gran, serial, seq) {
+    const lace = []; for (const p of seg) { let n = p.length; while (n >= 255) { lace.push(255); n -= 255; } lace.push(n); }
+    const body = seg.reduce((a, p) => a + p.length, 0), pg = new Uint8Array(27 + lace.length + body), dv = new DataView(pg.buffer);
+    pg.set([0x4F, 0x67, 0x67, 0x53, 0, flags]); dv.setUint32(6, gran % 4294967296, true); dv.setUint32(10, Math.floor(gran / 4294967296), true);
+    dv.setUint32(14, serial, true); dv.setUint32(18, seq, true); pg[26] = lace.length; pg.set(lace, 27);
+    let o = 27 + lace.length; for (const p of seg) { pg.set(p, o); o += p.length; }
+    let c = 0; for (let i = 0; i < pg.length; i++) c = ((c << 8) ^ OGG_T[((c >>> 24) ^ pg[i]) & 255]) >>> 0;
+    dv.setUint32(22, c, true); return pg;
+  }
+  function oggOpus(packets, ch, preSkip, total) {
+    const serial = (Math.random() * 4294967295) >>> 0, pages = []; let seq = 0;
+    const head = new Uint8Array(19), hv = new DataView(head.buffer);
+    head.set([0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, 1, ch]); hv.setUint16(10, preSkip, true); hv.setUint32(12, 48000, true);
+    pages.push(oggPage([head], 2, 0, serial, seq++));
+    const vendor = new TextEncoder().encode('Otobaco'), tags = new Uint8Array(8 + 4 + vendor.length + 4), tv = new DataView(tags.buffer);
+    tags.set(new TextEncoder().encode('OpusTags')); tv.setUint32(8, vendor.length, true); tags.set(vendor, 12);
+    pages.push(oggPage([tags], 0, 0, serial, seq++));
+    let gran = preSkip, cur = [], lace = 0;
+    for (let i = 0; i < packets.length; i++) {
+      const pk = packets[i], need = Math.floor(pk.d.length / 255) + 1;
+      if (cur.length && (lace + need > 255 || cur.length >= 50)) { pages.push(oggPage(cur, 0, gran, serial, seq++)); cur = []; lace = 0; }
+      cur.push(pk.d); lace += need; gran += pk.n;
+    }
+    pages.push(oggPage(cur, 4, Math.min(gran, preSkip + total), serial, seq++));
+    return new Blob(pages, {type: 'audio/ogg'});
+  }
+  let opusOK = null;
+  async function opusSupported() {
+    if (opusOK != null) return opusOK;
+    try { opusOK = typeof AudioEncoder !== 'undefined' && typeof OfflineAudioContext !== 'undefined' && !!(await AudioEncoder.isConfigSupported({codec: 'opus', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000})).supported; }
+    catch { opusOK = false; }
+    return opusOK;
+  }
+  async function toOpus(file, kbps, onProg) {
+    const buf = await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(await file.arrayBuffer());
+    const ch = Math.min(2, buf.numberOfChannels), N = buf.length, packets = []; let desc = null, err = null;
+    const enc = new AudioEncoder({output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); packets.push({d, n: Math.round((c.duration || 20000) * 48000 / 1e6)}); if (!desc && meta?.decoderConfig?.description) desc = new Uint8Array(meta.decoderConfig.description); }, error: e => { err = e; }});
+    enc.configure({codec: 'opus', sampleRate: 48000, numberOfChannels: ch, bitrate: kbps * 1000});
+    const step = 48000;
+    for (let off = 0; off < N; off += step) {
+      if (err) throw err;
+      const len = Math.min(step, N - off), data = new Float32Array(len * ch);
+      for (let c = 0; c < ch; c++) data.set(buf.getChannelData(c).subarray(off, off + len), c * len);
+      const ad = new AudioData({format: 'f32-planar', sampleRate: 48000, numberOfFrames: len, numberOfChannels: ch, timestamp: Math.round(off / 48000 * 1e6), data});
+      enc.encode(ad); ad.close();
+      if (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 5));
+      onProg?.(off / N);
+    }
+    await enc.flush(); enc.close();
+    if (err) throw err;
+    if (!packets.length) throw new Error('empty');
+    let pre = 312; if (desc && desc.length >= 12 && String.fromCharCode(...desc.subarray(0, 8)) === 'OpusHead') pre = desc[10] | desc[11] << 8;
+    const blob = oggOpus(packets, ch, pre, N);
+    // 作ったファイルが正しく再生できるか確かめる(このブラウザで確かめられないときは、作れたことを信じる)
+    try {
+      const chk = await new OfflineAudioContext(1, 48000, 48000).decodeAudioData(await blob.arrayBuffer());
+      if (Math.abs(chk.duration - buf.duration) > Math.max(0.15, buf.duration * 0.01)) throw new Error('length');
+    } catch (e) { if (e?.message === 'length') throw e; }
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.opus', {type: 'audio/ogg'});
+  }
+  // 曲ごとの変換結果(元の曲+ビットレートで覚えておく)
+  const conv = new Map(); let opusOn = false, opusBr = 128, convBusy = false;
+  const convKey = f => `${f.name}|${f.size}|${f.lastModified}|${opusBr}`;
+  async function runConv() {
+    if (convBusy || !opusOn) return;
+    convBusy = true;
+    try {
+      for (const f of files) {
+        const k = convKey(f); if (conv.has(k)) continue;
+        conv.set(k, {state: 'busy', p: 0}); render();
+        try {
+          const out = await toOpus(f, opusBr, p => { const c = conv.get(k); if (c && Math.round(p * 20) !== Math.round(c.p * 20)) { c.p = p; render(); } });
+          conv.set(k, out.size < f.size * 0.9 ? {state: 'ok', file: out} : {state: 'same', size: out.size});
+        } catch (e) { conv.set(k, {state: 'fail'}); }
+        render();
+        if (!opusOn) break;
+      }
+    } finally { convBusy = false; }
+    if (opusOn && files.some(f => !conv.has(convKey(f)))) runConv();
+  }
+  const sendFiles = () => files.map(f => { const c = opusOn && conv.get(convKey(f)); return c && c.state === 'ok' ? c.file : f; });
+  const converting = () => opusOn && files.some(f => { const c = conv.get(convKey(f)); return !c || c.state === 'busy'; });
+
+  let files = [], dens = 'M', hold = 133;
+  try { const sv = JSON.parse(localStorage.getItem('oba.code') || '{}'); if (O.PRESETS.some(x => x.id === sv.dens)) dens = sv.dens; if (O.HOLDS.some(h => h.ms === sv.hold)) hold = sv.hold; opusOn = !!sv.opus; if ([96, 128, 160].includes(sv.br)) opusBr = sv.br; } catch {}
+  const saveSv = () => { try { localStorage.setItem('oba.code', JSON.stringify({dens, hold, opus: opusOn, br: opusBr})); } catch {} };
+  for (const b of document.querySelectorAll('#opusBr button')) b.classList.toggle('on', +b.dataset.v === opusBr);
+  for (const b of document.querySelectorAll('#dens button')) b.classList.toggle('on', b.dataset.v === dens);
+  for (const b of document.querySelectorAll('#spd button')) b.classList.toggle('on', +b.dataset.v === hold);
+
+  function render() {
+    $('list').innerHTML = files.map((f, i) => {
+      const c = opusOn && conv.get(convKey(f));
+      const st = !c ? '' : c.state === 'busy' ? `<span class="c">Opusに変換中… ${Math.round(c.p * 100)}%</span>`
+        : c.state === 'ok' ? `<span class="c ok">→ ${fmt(c.file.size)}(Opus・${Math.round((1 - c.file.size / f.size) * 100)}%小さく)</span>`
+        : c.state === 'same' ? '<span class="c">小さくならないので、そのまま送ります</span>' : '<span class="c">この曲は変換できないので、そのまま送ります</span>';
+      return `<li><span class="n">${esc(f.name)}${st}</span><span class="s">${fmt(f.size)}</span><button type="button" data-i="${i}" aria-label="外す">×</button></li>`;
+    }).join('');
+    $('opusOn').checked = opusOn; $('opusBr').hidden = !opusOn;
+    const tot = sendFiles().reduce((a, f) => a + f.size, 0), p = O.PRESETS.find(x => x.id === dens), g = O.geom(p);
+    const K = Math.ceil((tot + 200 + files.length * 120) / O.SB), sec = K / g.NB * hold / 1000 * 1.35;
+    $('pickL').textContent = files.length ? '曲を追加で選ぶ' : '曲を選ぶ';
+    $('go').disabled = !files.length || converting();
+    if (converting()) $('go').textContent = 'Opusに変換しています…'; else if ($('go').textContent.startsWith('Opus')) $('go').textContent = 'コードを表示する';
+    $('est').innerHTML = files.length
+      ? `${files.length}曲・合計 ${fmt(tot)}<br>かかる時間の目安:<b>約${fmtT(sec)}</b>(うまく読めれば)` + (tot > 20e6 ? '<br><span class="warn">大きいので時間がかかります。曲を分けて送るのがおすすめです。</span>' : '')
+      : '1画面に入る量:' + fmt(g.perFrame) + ' / 1秒あたり 約' + fmt(g.perFrame * 1000 / hold * 0.7);
+  }
+  $('pick').onclick = () => $('f').click();
+  $('f').onchange = e => {
+    const seen = new Set(files.map(f => f.name + '|' + f.size));
+    for (const f of e.target.files) { const k = f.name + '|' + f.size; if (f.size > 0 && !seen.has(k)) { seen.add(k); files.push(f); } }
+    e.target.value = ''; render(); runConv();
+  };
+  $('list').onclick = e => { const b = e.target.closest('button[data-i]'); if (b) { files.splice(+b.dataset.i, 1); render(); } };
+  $('opusOn').onchange = async e => {
+    if (e.target.checked && !(await opusSupported())) { e.target.checked = false; $('opusNote').innerHTML = '<span class="warn">このスマホのブラウザは、Opusへの変換に対応していません。</span>そのまま送ってください。'; return; }
+    opusOn = e.target.checked; saveSv(); render(); runConv();
+  };
+  $('opusBr').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...$('opusBr').children].forEach(x => x.classList.toggle('on', x === b));
+    opusBr = +b.dataset.v; saveSv(); render(); runConv();
+  };
+  for (const id of ['dens', 'spd']) $(id).onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...$(id).children].forEach(x => x.classList.toggle('on', x === b));
+    if (id === 'dens') dens = b.dataset.v; else hold = +b.dataset.v;
+    saveSv();
+    render();
+  };
+
+  // ---- コードの表示 ----
+  let enc = null, resume = null, preset = null, raf = 0, paused = false, lastT = 0, wake = null, off = null, offImg = null;
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  function fit() {
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+  }
+  function draw() {
+    const g = O.geom(preset), land = cv.width >= cv.height, L = land ? cv.width : cv.height, S = land ? cv.height : cv.width;
+    const cell = Math.min(L / g.W, S / g.H);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.save(); ctx.translate(cv.width / 2, cv.height / 2); if (!land) ctx.rotate(Math.PI / 2);
+    ctx.drawImage(off, -g.W * cell / 2, -g.H * cell / 2, g.W * cell, g.H * cell);
+    ctx.restore();
+  }
+  function step(t) {
+    raf = requestAnimationFrame(step);
+    if (paused || t - lastT < hold) return;
+    lastT = t;
+    O.paint(preset, enc.next(), offImg); off.getContext('2d').putImageData(offImg, 0, 0); draw();
+  }
+  function progText() {
+    const s = enc.seq, F = Math.ceil(enc.K / enc.g.NB);
+    $('prog').textContent = s < F ? `1周目 ${Math.floor(s / F * 100)}%` : '読み落とした分を補っています';
+    $('progS').textContent = `表示した画面 ${s}枚(元のデータは${F}画面分)`;
+  }
+  $('go').onclick = async () => {
+    if (!files.length || converting()) return;
+    $('go').disabled = true; $('go').textContent = '準備しています…';
+    let bundle;
+    try { bundle = await O.makeBundle(sendFiles()); } catch (e) { alert('曲を読み込めませんでした:' + (e?.message || e)); render(); $('go').textContent = 'コードを表示する'; return; }
+    preset = O.PRESETS.find(x => x.id === dens);
+    // 同じ曲をもう一度表示するときは、前回の続きの番号から出す
+    const probe = new O.Encoder(bundle, preset, hold);
+    enc = resume && resume.session === probe.session && resume.len === bundle.length ? new O.Encoder(bundle, preset, hold, resume.nextId) : probe;
+    const g = O.geom(preset); off = document.createElement('canvas'); off.width = g.W; off.height = g.H; offImg = new ImageData(g.W, g.H);
+    $('disp').classList.add('on'); fit();
+    try { await document.documentElement.requestFullscreen?.({navigationUI: 'hide'}); } catch {}
+    try { await screen.orientation?.lock?.('landscape'); } catch {}
+    try { wake = await navigator.wakeLock?.request('screen'); if (wake) wake.onrelease = () => { wake = null; }; } catch {}
+    paused = false; lastT = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(step);
+    $('go').textContent = 'コードを表示する';
+  };
+  addEventListener('resize', () => { if (enc && $('disp').classList.contains('on')) { fit(); draw(); } });
+  $('cv').onclick = () => { paused = true; progText(); $('ctl').classList.add('on'); };
+  $('resume').onclick = () => { $('ctl').classList.remove('on'); paused = false; };
+  $('stop').onclick = async () => {
+    cancelAnimationFrame(raf); if (enc) resume = {session: enc.session, len: enc.b.length, nextId: enc.nextId}; enc = null; $('ctl').classList.remove('on'); $('disp').classList.remove('on');
+    try { await wake?.release(); } catch {} wake = null;
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
+    try { screen.orientation?.unlock?.(); } catch {}
+    render();
+  };
+  document.addEventListener('visibilitychange', async () => { if (!document.hidden && enc && !wake) try { wake = await navigator.wakeLock?.request('screen'); if (wake) wake.onrelease = () => { wake = null; }; } catch {} });
+  render();
+  opusSupported().then(ok => { if (!ok) { opusOn = false; $('opusOn').disabled = true; $('opusNote').innerHTML = '<span class="warn">このスマホのブラウザは、Opusへの変換に対応していません。</span>曲はそのまま送られます。'; render(); } });
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
