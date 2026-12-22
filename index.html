@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>おとばこα</title>
 <meta name="description" content="スケートの曲かけのための、オフラインで使える音楽プレーヤー">
-<meta name="oba-ver" content="1.3.0">
+<meta name="oba-ver" content="1.4.0">
 <meta name="theme-color" content="#E6EFF5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#061222" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -75,10 +75,9 @@
       <button id="bUndo" class="ib" data-t-title="a.undoT" data-t-aria="a.undo" data-ic="undo" disabled></button>
       <button id="bPlMenu" class="ib" data-t-title="a.more" data-t-aria="a.more" data-ic="more"></button>
     </div>
-    <div class="or" id="rndRow">
-      <b id="rndN"></b>
-      <span class="seg" id="progSeg" data-t-title="progT"><button data-p="FP"><span class="lb">FP</span></button><button data-p="SP"><span class="lb">SP</span></button></span>
-      <span class="osum" id="cSum"></span>
+    <div id="rndRow">
+      <div class="psw" id="progSeg" role="group" data-t-title="progT"><button data-p="FP"><b>FP</b><span><span class="lb" data-t="a.free"></span><small></small></span></button><button data-p="SP"><b>SP</b><span><span class="lb" data-t="a.short"></span><small></small></span></button></div>
+      <div class="or"><b id="rndN"></b><span class="osum" id="cSum"></span></div>
     </div>
     <div class="list" id="ordList"></div>
     <div class="selbar ob" id="ordBar" hidden></div>
@@ -97,11 +96,12 @@
   <button class="mini" id="mini" data-t-title="a.navRink"></button>
   <div class="seekw"><span class="n" id="tCur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" data-t-aria="position"><span class="n" id="tDur">0:00</span></div>
   <button id="bTune" class="tune" data-t-title="a.tuneT"></button>
-  <div class="vol"><span data-ic="vol"></span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.9" data-t-aria="volume"></div>
+  <div class="snd"><button id="bSnd" data-t-title="a.sndT"></button><div class="vol"><span data-ic="vol"></span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.9" data-t-aria="volume"></div></div>
 </footer>
 <div id="drop"><b data-t="dropHere"></b></div>
 <audio id="au" preload="auto"></audio>
 <script src="i18n.js"></script>
+<script src="sound.js"></script>
 <script src="core.js"></script>
 <script src="ui.js"></script>
 </body>

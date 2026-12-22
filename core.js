@@ -1,7 +1,7 @@
 // おとばこα 中核(データ・再生・取り込み・バックアップ・変換)。画面は ui.js
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 
 /* ========== 設定 ==========
    項目の名前は「おとばこ」と同じ。バックアップをどちらの版でも読めるように、αで使わない項目(skin など)も消さずに持っておく */
@@ -10,7 +10,7 @@ const DEF = {
   trackVol: false, silence: true, convQ: 'hi', smartSort: true, sortDir: 'asc',
   yomiOn: false, catView: 'list', catIcon: 'm', cdOn: false, cdSec: 5,
   pracLock: true, pracConfirm: true, bkAuto: true, bkRemind: 14, updMode: 'ask',
-  eqOn: true, eq: [0, 0, 0, 0, 0],
+  eqOn: true, eq: [0, 0, 0, 0, 0], snd: null, osLv: 'mid', // snd: os=OTOBAKOsound / eq=自分で調整 / off=そのまま
   nextBig: true, speak: false, clock: true, marquee: true,
   mode: 'auto', fs: 'm', den: 'normal', rowTime: 'clock',
   keys: null, lang: 'ja'
@@ -27,6 +27,7 @@ let S = {...DEF};
 try { Object.assign(S, JSON.parse(LS.get('settings') || localStorage.getItem('otobako-settings') || '{}')); } catch {}
 S.keys = {...KEY_DEF, ...(S.keys || {})};
 if (!Array.isArray(S.eq) || S.eq.length !== 5) S.eq = [0, 0, 0, 0, 0];
+if (!['os', 'eq', 'off'].includes(S.snd)) S.snd = S.eqOn && S.eq.some(Boolean) ? 'eq' : 'off';
 const saveS = () => LS.set('settings', JSON.stringify(S));
 
 /* ========== ことば ========== */
@@ -298,10 +299,12 @@ function resolve(e, plId, prog) {
   if (isSk(e)) return skPick(skById(e.slice(2)), prog || progOf(plId)).tid;
   return byId(e) ? e : null;
 }
-const nowTid = () => qi >= 0 ? resolve(queue[qi], ctxPl()) : null;
+// nowPg:いま読み込んでいる曲が FP か SP か。巡の途中で切り替えても、流れている曲の表示がずれないように別に覚える
+let nowPg = null;
+const nowTid = () => qi >= 0 ? resolve(queue[qi], ctxPl(), nowPg) : null;
 
 /* ========== 音の通り道(音量・フェード・イコライザー) ========== */
-let actx = null, gTrack = null, gFade = null, eqN = [];
+let actx = null, gTrack = null, gFade = null, eqN = [], gDry = null, gOs = null, osN = null, ana = null, osHold = false;
 const EQF = [[60, 'lowshelf'], [250, 'peaking'], [1000, 'peaking'], [4000, 'peaking'], [12000, 'highshelf']];
 function initAudio() {
   if (actx || !window.AudioContext) return;
@@ -312,12 +315,19 @@ function initAudio() {
     eqN = EQF.map(([f, type]) => { const b = actx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (type === 'peaking') b.Q.value = 0.9; return b; });
     let n = src.connect(gTrack);
     for (const b of eqN) n = n.connect(b);
-    n.connect(gFade).connect(actx.destination);
+    // 元の音(＋イコライザー)と OTOBAKOsound の2つの道を作り、切り替えは短く重ねて「プツッ」を防ぐ
+    gDry = actx.createGain(); gOs = actx.createGain(); gOs.gain.value = 0; ana = actx.createAnalyser(); ana.fftSize = 4096; ana.smoothingTimeConstant = 0.78;
+    n.connect(gDry).connect(gFade); gOs.connect(gFade); gFade.connect(ana).connect(actx.destination);
+    const last = n; buildOS(actx, S.osLv).then(o => { osN = o; last.connect(o.inp); o.out.connect(gOs); applyEq(); }).catch(e => logErr('play', e, 'sound'));
     applyEq(); applyTrackGain(); applyFadeVal();
-  } catch { actx = null; gTrack = gFade = null; eqN = []; }
+  } catch { actx = null; gTrack = gFade = gDry = gOs = ana = null; eqN = []; }
 }
 const master = () => volume;
-function applyEq() { eqN.forEach((b, i) => { b.gain.value = S.eqOn ? S.eq[i] : 0; }); }
+function applyEq() {
+  const mode = osHold ? 'off' : S.snd, os = mode === 'os' && !!osN; if (!actx) return; const now = actx.currentTime;
+  eqN.forEach((b, i) => b.gain.setTargetAtTime(mode === 'eq' ? S.eq[i] : 0, now, 0.02));
+  osN?.set(S.osLv); gDry.gain.setTargetAtTime(os ? 0 : 1, now, 0.015); gOs.gain.setTargetAtTime(os ? 1 : 0, now, 0.015);
+}
 const dbToG = db => Math.pow(10, db / 20);
 function applyTrackGain() {
   const g = S.trackVol ? dbToG(byId(nowTid())?.gainDb || 0) : 1;
@@ -671,12 +681,12 @@ function speakName(s, prog) {
     } catch { fin(); }
   });
 }
-async function playAt(i, autoplay = true) {
+async function playAt(i, autoplay = true, pg = null) {
   if (i < 0 || i >= queue.length) return;
   cancelGap(); cancelCd(true);
-  qi = i; lastPos = 0; recov = 0;
+  qi = i; lastPos = 0; recov = 0; nowPg = pg || progOf(ctxPl()); if (isSk(queue[i])) nowPg = skPick(skById(queue[i].slice(2)), nowPg).prog || nowPg; // 実際に流すほうを覚える
   const seq = ++loadSeq;
-  const e = queue[i], tid = resolve(e, ctxPl()), tr = byId(tid);
+  const e = queue[i], tid = resolve(e, ctxPl(), nowPg), tr = byId(tid);
   if (!tr) {
     const s = isSk(e) ? skById(e.slice(2)) : null;
     toast(s ? t('skNoSongSkip', {n: s.name}) : t('songMissingSkip'));
@@ -689,12 +699,12 @@ async function playAt(i, autoplay = true) {
   const sk = isSk(e) ? skById(e.slice(2)) : null;
   const say = autoplay && S.speak && sk;
   const arm = autoplay && S.cdOn && cdArm && Date.now() - cdArm < 4000; cdArm = 0;
-  const speakThenPlay = () => { busyHold = true; speakName(sk, skPick(sk, progOf(ctxPl())).prog).then(() => { busyHold = false; if (seq === loadSeq && wantPlay) playSafe(); }); };
+  const speakThenPlay = () => { busyHold = true; speakName(sk, skPick(sk, nowPg).prog).then(() => { busyHold = false; if (seq === loadSeq && wantPlay) playSafe(); }); };
   if (arm) { setSrc(f.blob, 0, false); startCountdown(() => { if (seq !== loadSeq) return; if (say) speakThenPlay(); else playSafe(); }); }
   else { setSrc(f.blob, 0, autoplay && !say); if (say) { wantPlay = true; speakThenPlay(); } }
   updateNp();
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({title: sk ? `${sk.name}(${skPick(sk, progOf(ctxPl())).prog})` : tr.title, artist: sk ? tr.title : catText(tr), album: t('appName')});
+    navigator.mediaSession.metadata = new MediaMetadata({title: sk ? `${sk.name}(${skPick(sk, nowPg).prog})` : tr.title, artist: sk ? tr.title : catText(tr), album: t('appName')});
   }
   put('kv', {queue, qi, ctx}, 'last').catch(() => {});
   renderLib(); renderPl(); renderSk();

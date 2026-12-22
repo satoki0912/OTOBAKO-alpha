@@ -98,24 +98,25 @@ function openMenu(anchor, items) {
 }
 
 /* 一覧から1つ選ぶ。items:[{v,label,sub,group}] extra:先頭に出す選択肢 */
-function openPicker(title, items, o = {}) {
+function openPicker(title, items, o = {}) { // o.multi: いくつでも選べて、配列で返す
   return new Promise(res => {
-    const L1 = openLayer('sheet pick', sheetHtml(title, `<label class="find"><span>${ic('search')}</span><input type="search" ${wide() ? 'autofocus' : ''} placeholder="${esc(t('osel.search'))}"></label><div class="pl"></div>`), {onClose: v => res(v && 'v' in v ? v.v : undefined)});
-    const q = L1.box.querySelector('input'), list = L1.box.querySelector('.pl');
-    const row = (x, k) => `<button data-k="${k}" class="pr${x.v === o.cur ? ' on' : ''}${x.act ? ' act' : ''}"><span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.v === o.cur ? ic('check') : ''}</button>`;
-    const all = [...(o.extra || []).map(x => ({...x, act: true})), ...items];
+    const got = new Set(), L1 = openLayer('sheet pick', sheetHtml(title, `<label class="find"><span>${ic('search')}</span><input type="search" ${wide() ? 'autofocus' : ''} placeholder="${esc(t('osel.search'))}"></label><div class="pl"></div>`, o.multi ? `<button class="q" data-x>${t('a.cancel')}</button><button class="pri" data-go disabled></button>` : ''), {onClose: v => res(v && 'v' in v ? v.v : undefined)});
+    const q = L1.box.querySelector('input'), list = L1.box.querySelector('.pl'), go = L1.box.querySelector('[data-go]');
+    const all = [...(o.extra || []).map(x => ({...x, act: true})), ...items], isOn = x => o.multi ? got.has(x.v) : x.v === o.cur;
+    const row = (x, k) => `<button data-k="${k}" class="pr${isOn(x) ? ' on' : ''}${x.act ? ' act' : ''}">${o.multi ? `<i class="ck">${ic('check')}</i>` : ''}<span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${!o.multi && isOn(x) ? ic('check') : ''}</button>`;
     const draw = () => {
-      const f = norm(q.value); let h = '', g = null;
+      const f = norm(q.value), top = list.scrollTop; let h = '', g = null;
       all.forEach((x, k) => {
         if (f && !x.act && !norm(x.label + ' ' + (x.sub || '') + ' ' + (x.group || '')).includes(f)) return;
         if (!x.act && x.group != null && x.group !== g) { g = x.group; h += `<h5>${esc(g)}</h5>`; }
         h += row(x, k);
       });
-      list.innerHTML = h || `<p class="none">${t('osel.none')}</p>`;
+      list.innerHTML = h || `<p class="none">${t('osel.none')}</p>`; list.scrollTop = top; if (go) { go.disabled = !got.size; go.textContent = o.go(got.size); }
     };
     q.oninput = draw; draw();
     q.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { const b = list.querySelector('.pr:not(.act)') || list.querySelector('.pr'); if (b && q.value) b.click(); } };
-    list.onclick = e => { const b = e.target.closest('[data-k]'); if (b) L1.close({v: all[+b.dataset.k].v}); };
+    list.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const v = all[+b.dataset.k].v; if (!o.multi) return L1.close({v}); got.has(v) ? got.delete(v) : got.add(v); draw(); };
+    if (go) go.onclick = () => L1.close({v: [...got]});
     list.querySelector('.on')?.scrollIntoView({block: 'center'});
   });
 }
@@ -178,6 +179,17 @@ function entView(e, prog) {
   if (isSk(e)) { const s = skById(e.slice(2)), pk = skPick(s, prog), x = byId(pk.tid); return {name: s?.name || t('deletedSk'), club: s?.club || '', pg: pk.prog, song: x ? songName(x, s) : t('noSong'), tr: x}; }
   const x = byId(e); return {name: x ? x.title : t('deletedSong'), club: '', pg: null, song: x && x.cats.length ? catText(x) : '', tr: x};
 }
+// いまの人の FP と SP を並べ、押せばその人の曲だけ切り替わる
+function duo(cur, v) {
+  const s = isSk(cur.e) ? skById(cur.e.slice(2)) : null, F = s && byId(s.fp), P = s && byId(s.sp);
+  if (!F || !P || gapT || cdT) return `<div class="nm">${pgTag(v.pg)}<em>${esc(v.song)}</em></div>`;
+  return `<div class="duo" role="group" aria-label="${esc(t('a.duoT', {n: s.name}))}">${[['FP', F], ['SP', P]].map(([k, x]) => `<button class="${k}${v.pg === k ? ' on' : ''}" data-duo="${k}" aria-pressed="${v.pg === k}" title="${esc(t('a.duoT', {n: s.name}))}">${pgTag(k)}<em class="lb">${esc(songName(x, s))}</em></button>`).join('')}</div>`;
+}
+async function switchNow(pg) {
+  const p = curP(); if (qi < 0) { if (!p?.ids.length) return; queue = p.ids.slice(); ctx = {type: 'pl', id: p.id}; if (shuffle) makeOrder(); await playAt(0, false, pg); }
+  else { const on = isPlaying() || wantPlay; if (on) await new Promise(r => fadeOutThen(r)); await playAt(qi, on, pg); }
+  const s = skById(queue[qi]?.slice(2)); if (s) toast(t('a.duoDone', {n: s.name, p: t(pg === 'FP' ? 'a.free' : 'a.short')}));
+}
 let old = null; // 前のαに残っているデータ
 function renderStage() {
   const now = $('now'), after = $('after'), p = curP(), empty = !tracks.length && !skaters.length;
@@ -190,7 +202,7 @@ function renderStage() {
   }
   let up = upcoming(3), cur = null, lab = '', idle = false;
   const cp = ctx?.type === 'pl' ? pls.find(x => x.id === ctx.id) : null;
-  if (qi >= 0 && queue[qi] != null) cur = {e: queue[qi], prog: cp?.prog || 'FP', round: cp?.round || 1, i: qi, pl: cp};
+  if (qi >= 0 && queue[qi] != null) cur = {e: queue[qi], prog: nowPg || cp?.prog || 'FP', round: cp?.round || 1, i: qi, pl: cp};
   else if (p?.ids.length) { cur = {e: p.ids[0], prog: p.prog || 'FP', round: p.round || 1, i: 0, pl: p}; idle = true; up = p.ids.slice(1, 3).map(e => ({e, prog: p.prog || 'FP', round: p.round || 1})); }
   if (!cur) {
     now.className = 'first'; after.innerHTML = ''; $('rink').dataset.pg = ''; $('stage').classList.add('solo');
@@ -203,9 +215,9 @@ function renderStage() {
   if (!lab) lab = cdT ? t('a.starting') : idle || (au.paused && au.currentTime <= trS(v.tr) + 0.5) ? t('a.ready') : au.paused ? t('a.paused') : t('a.playing');
   $('rink').dataset.pg = v.pg || ''; $('stage').classList.toggle('solo', !S.nextBig);
   now.className = cdT ? 'cd' : '';
-  now.innerHTML = `<div class="ns"><span class="st">${lab}</span>${cur.pl ? `<span>${t('roundN', {n: cur.round})}</span>` : ''}<span>${t('a.posOf', {n: cur.i + 1, m: n})}</span></div>
+  now.innerHTML = `<div class="ns"><span class="st">${lab}</span>${cur.pl ? `<span>${t('roundN', {n: cur.round})}</span>` : ''}<span>${t('a.posOf', {n: cur.i + 1, m: n})}</span>${clubTag(v.club)}</div>
     ${cdT ? `<div class="cdn n" role="status">${cdLeft}</div>` : ''}<div class="nn">${esc(v.name)}</div>
-    <div class="nm">${pgTag(v.pg)}<em>${esc(v.song)}</em>${clubTag(v.club)}</div>
+    ${duo(cur, v)}
     <div class="nr"><b class="n" id="nRest"></b><span id="nRestL"></span></div>`;
   after.innerHTML = !S.nextBig ? '' : up.length ? up.slice(0, 2).map((u, k) => {
     const w = entView(u.e, u.prog);
@@ -216,6 +228,7 @@ function renderStage() {
 }
 const updNextBar = () => renderStage();
 $('now').onclick = e => {
+  const d = e.target.closest('[data-duo]'); if (d) { if (!d.classList.contains('on')) withConfirm(d, () => switchNow(d.dataset.duo)); return; }
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
   if (a === 'files') $('fFiles').click();
   if (a === 'restore') { bkMode = 'restore'; $('fBk').click(); }
@@ -223,7 +236,7 @@ $('now').onclick = e => {
 };
 function updateNp() {
   const e = qi >= 0 ? queue[qi] : null;
-  if (e != null) { const v = entView(e, progOf(ctxPl())); document.title = `${v.name}${v.pg ? ' ' + v.pg : ''} - ${t('appName')}`; }
+  if (e != null) { const v = entView(e, nowPg || progOf(ctxPl())); document.title = `${v.name}${v.pg ? ' ' + v.pg : ''} - ${t('appName')}`; }
   else document.title = t('appName');
   renderStage();
 }
@@ -236,7 +249,7 @@ function uiTime() {
   const b = $('bdP'); b.classList.toggle('jump', Math.abs(prog - lastP) > 0.03); lastP = prog;
   b.style.strokeDasharray = `${prog * 1000} 1000`; b.style.opacity = prog > 0.001 ? 1 : 0;
   if (!seeking) { $('tCur').textContent = fmt(cur); if (au.duration) { $('seek').value = cur / au.duration * 1000; fill($('seek')); } }
-  $('tDur').textContent = fmt(au.duration);
+  $('tDur').textContent = fmt(au.duration || byId(nowTid())?.dur || byId(resolve(curP()?.ids[0] || '', curPl))?.dur || 0);
   const r = $('nRest'); if (!r) return;
   if (gapT) { r.textContent = Math.max(0, Math.ceil((gapEnd - Date.now()) / 1000)); $('nRestL').textContent = t('a.secTo'); }
   else if (live && qi >= 0) { r.textContent = fmt(Math.max(0, end - cur)); $('nRestL').textContent = t('a.left'); }
@@ -311,7 +324,10 @@ async function newPl(name) {
 async function selectPl(id) { curPl = id; insAt = null; plSelSet.clear(); undoBtn(); await put('kv', curPl, 'curPl'); renderPl(); renderStage(); }
 async function setProg(pg) {
   const p = curP(); if (!p || p.prog === pg) return;
-  await patchPl(p, {prog: pg}); renderPl(); updateNp(); logOp(t('op.prog', {p: pg})); toast(t('progSet', {p: pg}));
+  const here = ctxPl() === p.id && qi >= 0, busy = isPlaying() || wantPlay || !!gapT;
+  await patchPl(p, {prog: pg}); logOp(t('op.prog', {p: pg}));
+  if (here && !busy && isSk(queue[qi])) await playAt(qi, false); // 止まっているときは、いまの人の曲もその場で入れ替える
+  renderPl(); renderSk(); updateNp(); toast(t(here && busy && !gapT ? 'a.progNext' : 'a.progAll', {p: t(pg === 'FP' ? 'a.free' : 'a.short')}));
 }
 async function nextRound(p) {
   await patchPl(p, {round: (p.round || 1) + 1, prog: (p.prog || 'FP') === 'FP' ? 'SP' : 'FP'}); logOp(t('op.round', {n: p.round, p: p.prog})); toast(t('roundNext', {n: p.round, p: p.prog}));
@@ -334,12 +350,19 @@ function plan(p) {
   return {at, cum, end, ends, total, playing, ce};
 }
 let lastNow = ''; let insAt = null; // 追加する場所(null は最後)
+// この巡で流すプログラム。全員の曲が一度に入れ替わる
+let lastProg = '';
+function progSw(p, prog) {
+  const sk = (p?.ids || []).filter(isSk).map(e => skById(e.slice(2))).filter(Boolean), box = $('progSeg'); box.dataset.on = prog;
+  for (const b of box.querySelectorAll('button')) { const k = b.dataset.p, on = k === prog; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.querySelector('small').textContent = sk.length ? t('a.nReg', {n: sk.filter(s => byId(s[k.toLowerCase()])).length, m: sk.length}) : ''; }
+  const key = (p?.id || '') + prog; if (lastProg && lastProg !== key && lastProg.slice(0, -2) === p?.id) { const l = $('ordList'); l.classList.remove('flip'); void l.offsetWidth; l.classList.add('flip'); setTimeout(() => l.classList.remove('flip'), 900); } lastProg = key;
+}
 function renderPl() {
   if (dg?.on) return;
   const p = curP(), list = $('ordList');
   $('plName').querySelector('b').textContent = p ? p.name : t('a.noPlName');
   const prog = p?.prog || 'FP';
-  [...$('progSeg').children].forEach(b => b.classList.toggle('on', b.dataset.p === prog));
+  progSw(p, prog);
   $('rndN').textContent = t('roundN', {n: p?.round || 1}); $('rndRow').hidden = !p?.ids.length;
   for (const i of [...plSelSet]) if (!p || i >= p.ids.length) plSelSet.delete(i);
   if (!p || !p.ids.length) { list.innerHTML = `<div class="empty"><p>${libOpen() ? t('a.emptyOrdLib') : t('a.emptyOrd')}</p></div>`; $('cSum').textContent = ''; ordBar(); return; }
@@ -347,10 +370,10 @@ function renderPl() {
   const ce = cycleEnd(p), playing = ctxPl() === p.id ? qi : -1, showIns = libOpen() && !locked(), top = list.scrollTop;
   const marker = i => showIns && (insAt == null ? p.ids.length : insAt) === i ? `<div class="ins on"><span>${t('a.insHere')}</span></div>` : showIns ? `<button class="ins" data-ins="${i}" aria-label="${t('a.insHere')}"></button>` : '';
   list.innerHTML = p.ids.map((e, i) => {
-    const v = entView(e, prog);
-    return `${i === ce && ce < p.ids.length ? `<div class="cyc"><span>${t('a.cycLine', {n: ce})}</span><button data-cyc>${t('a.cycOff')}</button></div>` : ''}${marker(i)}<div class="oi${i === playing ? ' now' : ''}${playing >= 0 && i < playing && !shuffle ? ' done' : ''}${i >= ce ? ' offc' : ''}${plSelSet.has(i) ? ' sel' : ''}${v.tr ? '' : ' bad'}" data-i="${i}" role="option" aria-selected="${plSelSet.has(i)}" tabindex="0">
+    const v = entView(e, i === playing && nowPg ? nowPg : prog), lack = isSk(e) && v.tr && v.pg !== prog && !byId(skById(e.slice(2))?.[prog.toLowerCase()]);
+    return `${i === ce && ce < p.ids.length ? `<div class="cyc"><span>${t('a.cycLine', {n: ce})}</span><button data-cyc>${t('a.cycOff')}</button></div>` : ''}${marker(i)}<div class="oi${i === playing ? ' now' : ''}${playing >= 0 && i < playing && !shuffle ? ' done' : ''}${i >= ce ? ' offc' : ''}${plSelSet.has(i) ? ' sel' : ''}${v.tr ? '' : ' bad'}" style="--n:${Math.min(i, 14)}" data-i="${i}" role="option" aria-selected="${plSelSet.has(i)}" tabindex="0">
       <span class="on n">${i === playing ? ic(au.paused ? 'pause' : 'play') : i + 1}</span>
-      <div class="om"><div class="ot">${esc(v.name)}${clubTag(v.club)}</div><div class="os">${pgTag(v.pg)}<em>${esc(v.tr || !isSk(e) ? v.song : t('noSongReg'))}</em></div></div>
+      <div class="om"><div class="ot">${esc(v.name)}${clubTag(v.club)}</div><div class="os">${pgTag(v.pg)}<em>${esc(v.tr || !isSk(e) ? v.song : t('noSongReg'))}</em>${lack ? `<span class="lack">${t('a.lack', {p: prog})}</span>` : ''}</div></div>
       <div class="oq"><b class="n" data-at></b><small class="n">${v.tr ? fmt(entryDur(e, p.id)) : '—'}</small></div>${locked() ? '' : `<span class="gr" title="${t('dragTitle')}">${ic('grip')}</span>`}</div>`;
   }).join('') + marker(p.ids.length);
   list.scrollTop = top;
@@ -666,14 +689,45 @@ function renderLib() {
   }).join('');
   list.scrollTop = top; marquee();
 }
+const openSk = new Set(); // 開いているカード
+/* 登録した曲の一覧。曲ごとに FP / SP を押して決める(カードと登録画面で共通) */
+function skSongs(s) {
+  const a = s.songs.map(byId).filter(Boolean);
+  return `<div class="sgs">${a.length ? a.map(x => `<div class="sg" data-tid="${x.id}"><button class="ib" data-a="play" aria-label="${t('playThis')}" title="${t('playThis')}">${ic('play')}</button><div class="sgt"><b>${esc(songName(x, s))}</b><small class="n">${fmt(tLen(x))}</small></div>${['FP', 'SP'].map(k => `<button class="tg ${k}${s[k.toLowerCase()] === x.id ? ' on' : ''}" data-a="tg" data-k="${k}" aria-pressed="${s[k.toLowerCase()] === x.id}" title="${t(k === 'FP' ? 'a.asFP' : 'a.asSP')}">${k}</button>`).join('')}<button class="ib" data-a="rmSong" aria-label="${t('removeFromSk')}" title="${t('removeFromSk')}">${ic('x')}</button></div>`).join('') : `<p class="mut">${t('a.noSongYet')}</p>`}
+    <button class="q reg" data-a="reg">${ic('add')}${t('a.regSong')}</button>${a.length && !byId(s.sp) ? `<span class="mut">${t('a.spHint')}</span>` : ''}</div>`;
+}
+const skFields = (s, isNew) => `<label class="fld"><span>${t('name')}</span><input type="text" data-f="name" value="${esc(s.name)}" ${isNew ? 'autofocus' : ''}></label><label class="fld"><span>${t('club')}</span><input type="text" data-f="club" list="clubList" value="${esc(s.club)}" placeholder="${t('clubEx')}"></label>${S.yomiOn ? `<label class="fld"><span>${t('yomi')}</span><input type="text" data-f="yomi" value="${esc(s.yomi || '')}"></label>` : ''}`;
+// 曲をまとめて登録する。FP/SP は曲名の印から、無ければ空いているほうへ
+async function regSongs(s) {
+  const has = new Set(s.songs), nm = norm(s.name), un = new Set(unassigned().map(x => x.id)), out = [], put1 = (x, g) => { if (!has.has(x.id)) { has.add(x.id); out.push({v: x.id, label: x.title, sub: [fmt(tLen(x)), ownersOf(x.id).join('、')].filter(Boolean).join('  '), group: g}); } };
+  if (nm) for (const x of tracks) if (norm(x.title).includes(nm)) put1(x, t('a.gMatch')); for (const x of tracks) if (un.has(x.id)) put1(x, t('a.unassigned')); for (const x of tracks) put1(x, t('a.gRest'));
+  if (!out.length) { toast(t('a.noMoreSong'), 3500); return false; }
+  const ids = await openPicker(t('a.regFor', {n: s.name || t('a.newSk')}), out, {multi: true, go: n => t('a.regGo', {n})}); if (!ids?.length) return false;
+  const g = ids.map(id => [id, PG_RE.find(([, r]) => r.test(byId(id).title.normalize('NFKC')))?.[0]]);
+  for (const [id] of g) if (!s.songs.includes(id)) s.songs.push(id);
+  for (const [id, k] of g) if (k && !byId(s[k.toLowerCase()])) setSlot(s, k.toLowerCase(), id);
+  for (const [id] of g) if (s.fp !== id && s.sp !== id && !PG_RE.some(([, r]) => r.test(byId(id).title.normalize('NFKC')))) { if (!byId(s.fp)) setSlot(s, 'fp', id); else if (!byId(s.sp)) setSlot(s, 'sp', id); }
+  return true;
+}
+// 曲の一覧で押されたボタン。中身が変わったら true
+async function skAct(s, b) {
+  const a = b.dataset.a, id = b.closest('[data-tid]')?.dataset.tid;
+  if (a === 'play') { playPreview(id); return false; }
+  if (a === 'reg') return regSongs(s);
+  if (a === 'tg') { const k = b.dataset.k.toLowerCase(); setSlot(s, k, s[k] === id ? null : id); return true; }
+  if (a === 'rmSong') { s.songs = s.songs.filter(x => x !== id); if (s.fp === id) s.fp = null; if (s.sp === id) s.sp = null; return true; }
+  return false;
+}
 function renderSk() {
   if (dg?.on) return; if (libView !== 'sk') return; renderBar(); if (view !== 'sk') return;
   sortSk(); renderLibHead();
   const list = $('libList'), v = visibleSk(), sp = spots(), nowE = qi >= 0 ? queue[qi] : null, top = list.scrollTop; list.className = 'list';
   if (!v.length) { list.innerHTML = `<div class="empty">${skaters.length ? `<p>${t('noMatchSk')}</p>` : `<p>${t('a.emptySk')}</p><button class="pri" data-a="newSk">${ic('add')}${t('a.newSk')}</button>${unassigned().length ? `<button class="q" data-a="assignAll">${ic('link')}${t('a.fromSongs')}</button>` : ''}`}</div>`; return; }
-  const slot = (s, k) => { const x = byId(s[k.toLowerCase()]); return `<button class="slot ${k}${x ? '' : ' no'}" data-a="slot" data-k="${k}" title="${x ? esc(x.title) : t(k === 'FP' ? 'a.pickFP' : 'a.pickSP')}">${pgTag(k)}<em>${x ? esc(songName(x, s)) : t('a.choose')}</em></button>`; };
-  list.innerHTML = v.map(s => `<div class="lr skr${skSel.has(s.id) ? ' sel' : ''}${nowE === 's:' + s.id ? ' now' : ''}" data-id="${s.id}" role="option" aria-selected="${skSel.has(s.id)}" tabindex="0"><span class="ck">${ic('check')}</span>
-    <div class="lm"><div class="lt">${esc(s.name)}${clubTag(s.club)}</div></div><div class="slots">${slot(s, 'FP')}${slot(s, 'SP')}</div>${spotTag(sp.get('s:' + s.id))}<button class="ib" data-a="edit" title="${t('a.editSk')}" aria-label="${t('a.editSk')}">${ic('edit')}</button><button class="plus" data-a="add" title="${t('a.addOrder')}" aria-label="${t('a.addOrder')}">${ic('add')}</button></div>`).join('');
+  const pg = curP()?.prog || 'FP';
+  const slot = (s, k) => { const x = byId(s[k.toLowerCase()]); return `<button class="slot ${k}${x ? '' : ' no'}${k === pg ? ' cur' : ''}" data-a="${x ? 'open' : 'reg'}" title="${x ? esc(x.title) : t('a.regSong')}">${pgTag(k)}<em>${x ? esc(songName(x, s)) : t('a.notReg')}</em></button>`; };
+  list.innerHTML = v.map(s => { const op = openSk.has(s.id); return `<div class="skw${op ? ' open' : ''}" data-id="${s.id}"><div class="lr skr${skSel.has(s.id) ? ' sel' : ''}${nowE === 's:' + s.id ? ' now' : ''}" data-id="${s.id}" role="option" aria-selected="${skSel.has(s.id)}" tabindex="0"><span class="ck">${ic('check')}</span>
+    <div class="lm"><div class="lt">${esc(s.name)}${clubTag(s.club)}</div></div><div class="slots">${slot(s, 'FP')}${slot(s, 'SP')}</div>${spotTag(sp.get('s:' + s.id))}<button class="ib opn" data-a="open" aria-expanded="${op}" title="${t('a.editSk')}" aria-label="${t('a.editSk')}">${ic('chev')}</button><button class="plus" data-a="add" title="${t('a.addOrder')}" aria-label="${t('a.addOrder')}">${ic('add')}</button></div>
+    ${op ? `<div class="skx">${skSongs(s)}<div class="skf">${skFields(s)}<button class="q sm" data-a="delSk">${ic('trash')}${t('delSk')}</button></div></div>` : ''}</div>`; }).join('');
   list.scrollTop = top; marquee();
 }
 function renderBar() {
@@ -700,13 +754,15 @@ $('libList').onclick = async e => {
     if (a === 'fold') { collapsed.has(c) ? collapsed.delete(c) : collapsed.add(c); put('kv', [...collapsed], 'collapsed'); }
     if (a === 'pickCat') { const v = visibleTracks().filter(x => catsOf(x).includes(c)), all = v.every(x => sel.has(x.id)); v.forEach(x => all ? sel.delete(x.id) : sel.add(x.id)); }
     renderLib(); return; }
+  const box = e.target.closest('.skx');
+  if (box) { if (!b || guard()) return; const s = skById(box.parentElement.dataset.id); if (a === 'delSk') { await delSkaters([s.id]); return; } if (await skAct(s, b)) await saveSk(s); return; }
   const r = e.target.closest('.lr'); if (!r) return; const id = r.dataset.id;
   if (!a) return listPick(id, sk);
   if (sk) {
     const s = skById(id);
     if (a === 'add') return addEntries(['s:' + id], s.name);
-    if (a === 'edit') return openSkater(id);
-    if (a === 'slot') { if (guard()) return; const k = b.dataset.k.toLowerCase(), v = await pickTrack(t(k === 'fp' ? 'a.pickForFP' : 'a.pickForSP', {n: s.name}), {cur: s[k], extra: s[k] ? [{v: null, label: t('a.unset')}] : []}); if (v !== undefined) { setSlot(s, k, v); await saveSk(s); } }
+    if (a === 'open') { openSk.has(id) ? openSk.delete(id) : openSk.add(id); renderSk(); $('libList').querySelector(`.skw[data-id="${id}"]`)?.scrollIntoView({block: 'nearest'}); return; }
+    if (a === 'reg') { if (guard()) return; if (await regSongs(s)) { openSk.add(id); await saveSk(s); } return; }
     return;
   }
   const tr = byId(id); if (!tr) return;
@@ -723,7 +779,9 @@ async function playPreview(id) {
   if (ctx?.type === 'pl' && (isPlaying() || gapT) && !(await askBox(t('a.previewQ', {n: entName(queue[qi])}), {ok: t('playThis')}))) return;
   userStart([id], 0, {type: 'lib'});
 }
-$('libList').ondblclick = e => { const r = e.target.closest('.lr'); if (!r || e.target.closest('button')) return; libView === 'sk' ? openSkater(r.dataset.id) : playPreview(r.dataset.id); };
+$('libList').ondblclick = e => { const r = e.target.closest('.lr'); if (!r || e.target.closest('button') || libView === 'sk') return; playPreview(r.dataset.id); };
+$('libList').addEventListener('change', async e => { const f = e.target.dataset?.f, w = e.target.closest('.skw'); if (!f || !w) return; const s = skById(w.dataset.id), v = e.target.value.trim(); if (locked() || (f === 'name' && !v)) { e.target.value = s[f] || ''; return; } s[f] = v; await saveSk(s); });
+$('libList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.f && !e.isComposing) e.target.blur(); });
 $('libList').onkeydown = e => { if (e.target.matches('.lr,.tile') && e.key === 'Enter') { e.preventDefault(); e.target.click(); } };
 
 async function renameDlg(id) {
@@ -796,14 +854,9 @@ function openSkater(id) {
   let s = id ? skById(id) : {id: uid(), name: '', club: libF.sk && libF.sk !== NOONE ? libF.sk : '', songs: [], fp: null, sp: null}, isNew = !id; if (!s) return;
   const L1 = openSheet(isNew ? t('a.newSk') : t('a.editSk'), '', {foot: `${isNew ? '' : `<button class="q" data-a="del">${ic('trash')}${t('delSk')}</button>`}<span class="sp"></span>${isNew ? `<button class="q" data-a="again">${t('a.saveNext')}</button>` : ''}<button class="pri" data-a="ok">${isNew ? t('a.regist') : t('a.done')}</button>`});
   const body = L1.box.querySelector('.sb');
-  const slot = k => { const x = byId(s[k]), K = k.toUpperCase(); return `<div class="slotrow">${pgTag(K)}<button class="pickb${x ? '' : ' no'}" data-a="pick" data-k="${k}"><span>${x ? esc(x.title) : t('a.choose')}</span>${x ? `<small class="n">${fmt(tLen(x))}</small>` : ''}</button>${x ? `<button class="ib" data-a="play" data-id="${x.id}" aria-label="${t('playThis')}" title="${t('playThis')}">${ic('play')}</button><button class="ib" data-a="off" data-k="${k}" aria-label="${t('a.unset')}" title="${t('a.unset')}">${ic('x')}</button>` : ''}</div>`; };
   const read = () => { for (const f of ['name', 'club', 'yomi']) { const i = body.querySelector(`[data-f=${f}]`); if (i) s[f] = i.value.trim(); } };
   const draw = () => {
-    const rest = s.songs.filter(x => x !== s.fp && x !== s.sp && byId(x));
-    body.innerHTML = `<div class="two"><label class="fld"><span>${t('name')}</span><input type="text" data-f="name" value="${esc(s.name)}" ${isNew ? 'autofocus' : ''}></label><label class="fld"><span>${t('club')}</span><input type="text" data-f="club" list="clubList" value="${esc(s.club)}" placeholder="${t('clubEx')}"></label>${S.yomiOn ? `<label class="fld"><span>${t('yomi')}</span><input type="text" data-f="yomi" value="${esc(s.yomi || '')}"></label>` : ''}</div>
-      <h3>${t('a.usesSong')}</h3>${slot('fp')}${slot('sp')}<p class="mut">${t('a.spHint')}</p>
-      ${rest.length ? `<h3>${t('a.otherSongs')}</h3>${rest.map(x => `<div class="slotrow"><span class="nmx">${esc(byId(x).title)}</span><button class="q sm" data-a="to" data-k="fp" data-id="${x}">FP</button><button class="q sm" data-a="to" data-k="sp" data-id="${x}">SP</button><button class="ib" data-a="rm" data-id="${x}" aria-label="${t('removeFromSk')}" title="${t('removeFromSk')}">${ic('x')}</button></div>`).join('')}` : ''}
-      <button class="q" data-a="more">${ic('add')}${t('a.addOther')}</button>`;
+    body.innerHTML = `<div class="two">${skFields(s, isNew)}</div><h3>${t('a.regdSongs')}</h3><p class="mut">${t('a.regdD')}</p>${skSongs(s)}`;
   };
   draw(); if (isNew) body.querySelector('input').focus();
   const commit = async () => { read(); if (!s.name) { if (isNew) { toast(t('a.needName')); body.querySelector('input').focus(); return false; } s.name = skById(id).name || t('skDefault', {n: 1}); } if (isNew) { skaters.push(s); isNew = false; } await saveSk(s); return true; };
@@ -814,12 +867,7 @@ function openSkater(id) {
     if (a === 'ok') { if (await commit()) L1.close(); return; }
     if (a === 'again') { if (await commit()) { toast(t('a.registered', {n: s.name})); s = {id: uid(), name: '', club: s.club, songs: [], fp: null, sp: null}; isNew = true; draw(); body.querySelector('input').focus(); } return; }
     if (a === 'del') { if (await delSkaters([s.id])) L1.close(); return; }
-    if (a === 'play') return playPreview(b.dataset.id);
-    if (a === 'pick') { const v = await pickTrack(t(k === 'fp' ? 'a.pickFP' : 'a.pickSP'), {cur: s[k]}); if (!v) return; setSlot(s, k, v); }
-    else if (a === 'off') s[k] = null; else if (a === 'to') setSlot(s, k, b.dataset.id);
-    else if (a === 'rm') s.songs = s.songs.filter(x => x !== b.dataset.id);
-    else if (a === 'more') { const v = await pickTrack(t('a.addOther')); if (!v) return; if (!s.songs.includes(v)) s.songs.push(v); }
-    else return;
+    if (!(await skAct(s, b))) return;
     draw(); if (!isNew) await saveSk(s);
   });
 }
@@ -982,10 +1030,10 @@ addEventListener('keydown', e => {
 /* ========== 設定 ========== */
 const EQ_PRESETS = {flat: [0, 0, 0, 0, 0], bass: [6, 3, 0, 0, 1], vocal: [-2, 0, 3, 4, 2], rink: [-3, -2, 0, 2, 3], small: [4, 2, 0, 1, 2]};
 const SET = [
-  {id: 'play', icon: 'play', items: [{k: 'autoNext', type: 'sw'}, {k: 'fadeIn', type: 'sw', num: {k: 'fadeInSec', min: 0.5, max: 5, step: 0.5}}, {k: 'fadeOut', type: 'sw', num: {k: 'fadeOutSec', min: 0.5, max: 5, step: 0.5}}, {k: 'cdOn', type: 'sw', extra: 'cd'}, {k: 'seekSec', type: 'seg', opts: [5, 10, 15]}, {k: 'speak', type: 'sw', extra: 'speakTest'}]},
+  {id: 'play', icon: 'play', items: [{type: 'join'}, {k: 'autoNext', type: 'sw'}, {k: 'cdOn', type: 'sw', extra: 'cd'}, {k: 'seekSec', type: 'seg', opts: [5, 10, 15]}, {k: 'speak', type: 'sw', extra: 'speakTest'}]},
   {id: 'prac', icon: 'prac', items: [{k: 'pracLock', type: 'sw'}, {k: 'pracConfirm', type: 'sw'}, {type: 'prac'}]},
   {id: 'tracks', icon: 'note', items: [{k: 'silence', type: 'sw', extra: 'scan'}, {k: 'trackVol', type: 'sw'}, {k: 'smartSort', type: 'sw'}, {k: 'yomiOn', type: 'sw'}, {k: 'convQ', type: 'seg', opts: ['hi', 'lo'], extra: 'conv'}]},
-  {id: 'sound', icon: 'eq', items: [{k: 'eqOn', type: 'sw', extra: 'eq'}]},
+  {id: 'sound', icon: 'eq', items: [{type: 'sound'}]},
   {id: 'display', icon: 'eye', items: [{k: 'mode', type: 'seg', opts: ['auto', 'light', 'dark']}, {k: 'fs', type: 'seg', opts: ['s', 'm', 'l', 'xl']}, {k: 'den', type: 'seg', opts: ['compact', 'normal', 'comfy']}, {k: 'nextBig', type: 'sw'}, {k: 'rowTime', type: 'seg', opts: ['clock', 'cum']}, {k: 'catView', type: 'seg', opts: ['list', 'icon']}, {k: 'catIcon', type: 'seg', opts: ['s', 'm', 'l'], when: () => S.catView === 'icon'}, {k: 'clock', type: 'sw'}, {k: 'marquee', type: 'sw'}]},
   {id: 'backup', icon: 'backup', items: [{type: 'backup'}, {k: 'bkAuto', type: 'sw'}, {k: 'bkRemind', type: 'seg', opts: [0, 7, 14, 30]}]},
   {id: 'keys', icon: 'key', items: [{type: 'keys'}]},
@@ -1005,7 +1053,7 @@ function openSettings(cat) {
 }
 function renderSettings() {
   if (!setL) return;
-  $('setNav').innerHTML = SET.map(c => `<button data-c="${c.id}" class="${c.id === setCat ? 'on' : ''}">${ic(c.icon)}<span>${t(c.id === 'prac' ? 'a.prac' : 'cat.' + c.id)}</span></button>`).join(''); renderSetBody();
+  $('setNav').innerHTML = SET.map(c => `<button data-c="${c.id}" class="${c.id === setCat ? 'on' : ''}">${ic(c.icon)}<span>${t(c.id === 'prac' ? 'a.prac' : 'cat.' + c.id)}</span></button>`).join(''); $('setNav').querySelector('.on')?.scrollIntoView({block: 'nearest', inline: 'center'}); renderSetBody();
 }
 function swHtml(k) { return `<button class="sw${S[k] ? ' on' : ''}" data-sw="${k}" role="switch" aria-checked="${!!S[k]}" aria-label="${esc(t('set.' + k))}"><i></i></button>`; }
 const segHtml = (k, opts) => `<span class="seg">${opts.map(v => `<button data-seg="${k}" data-v="${v}" class="${String(S[k]) === String(v) ? 'on' : ''}">${esc(t('opt.' + k + '.' + v))}</button>`).join('')}</span>`;
@@ -1014,6 +1062,7 @@ function renderSetBody() {
   if (!setL) return;
   const c = SET.find(x => x.id === setCat); $('setT').textContent = t(c.id === 'prac' ? 'a.prac' : 'cat.' + c.id);
   $('setB').innerHTML = c.items.filter(i => !i.when || i.when()).map(it => {
+    if (it.type === 'join') return joinHtml(); if (it.type === 'sound') return soundHtml();
     if (it.type === 'keys') return `<p class="set-d">${t('keysDesc')}</p>` + Object.keys(KEY_DEF).map(a => setRow(t('act.' + a), '', `<kbd class="${keyCap === a ? 'cap' : ''}">${keyCap === a ? t('pressKey') : S.keys[a] ? esc(keyLabel(S.keys[a])) : t('unset')}</kbd><button class="q sm" data-key="${a}">${t('change')}</button>`)).join('') + `<div class="set-r"><button class="q" data-act="keysReset">${t('resetDefault')}</button></div>`;
     if (it.type === 'backup') return setRow(t('bk.exp'), `${t('a.bkExpD')}<br>${t('bk.sum2', {a: tracks.length, b: skaters.length, c: pls.length, d: bkMB(tracks.reduce((x, y) => x + (y.size || 0), 0))})}<br>${esc(bkLastText())}`, `<button class="pri" data-act="bkSave">${ic('backup')}${t('bk.save')}</button>${bkCanShare() ? `<button class="q" data-act="bkShare">${ic('share')}${t('bk.share')}</button>` : ''}`)
       + setRow(t('bk.imp'), t('a.bkImpD'), `<button class="q" data-act="bkPick">${ic('folder')}${t('bk.pick')}</button><button class="q" data-act="bkCheck">${ic('shield')}${t('bk.check')}</button>`)
@@ -1029,17 +1078,17 @@ function renderSetBody() {
     if (it.extra === 'conv') more = `<div class="set-sub" id="ffInfo"></div>`;
     if (it.extra === 'scan' && S.silence) more = `<div class="set-sub"><span id="scanInfo"></span><button class="q sm" data-act="scan">${t('scanNow')}</button></div>`;
     if (it.extra === 'speakTest' && S.speak) more = `<div class="set-sub"><span>${t('speakNote')}</span><button class="q sm" data-act="speakTest">${t('speakTest')}</button></div>`;
-    if (it.extra === 'eq') more = `<div class="eq${S.eqOn ? '' : ' off'}">${EQF.map(([f], i) => `<label><b class="n">${S.eq[i] > 0 ? '+' : ''}${S.eq[i]}</b><input type="range" min="-12" max="12" step="1" value="${S.eq[i]}" data-eq="${i}" ${S.eqOn ? '' : 'disabled'}><span>${f >= 1000 ? f / 1000 + 'k' : f}Hz</span></label>`).join('')}</div><div class="set-sub"><span>${t('presets')}</span><span class="row wrap">${Object.keys(EQ_PRESETS).map(p => `<button class="q sm" data-eqp="${p}" ${S.eqOn ? '' : 'disabled'}>${t('eqp.' + p)}</button>`).join('')}</span></div>`;
     return setRow(t('set.' + k), t('set.' + k + '.d'), it.type === 'sw' ? swHtml(k) : segHtml(k, it.opts), more);
   }).join('');
   $('setB').querySelectorAll('input[type=range]').forEach(fill); updScanInfo(); updConvUI();
   if (c.id === 'diag') { diagBusy = false; diagFill(); }
+  if (c.id === 'play') drawJoin(); if (c.id === 'sound') startDeck();
 }
 function setVal(k, v) {
   S[k] = v; saveS();
   if (['mode', 'fs', 'den', 'clock'].includes(k)) { applyLook(); requestAnimationFrame(sizeRink); }
   if (k === 'lang') { L = v; relabel(); renderSettings(); return; }
-  if (k === 'eqOn') applyEq(); if (k === 'trackVol') applyTrackGain();
+  if (k === 'trackVol') applyTrackGain();
   if (k === 'smartSort') sortTracks(); if (k === 'silence' && v) scanSilence();
   if (k === 'speak' && v && 'speechSynthesis' in window) speechSynthesis.getVoices();
   if (k === 'pracLock') pracLook();
@@ -1052,6 +1101,7 @@ function onSetClick(e) {
   if (d.num) return setVal(d.num, Math.max(+d.min, Math.min(+d.max, Math.round((S[d.num] + +d.d) * 2) / 2)));
   if (d.key) { keyCap = d.key; b.blur(); return renderSetBody(); }
   if (d.eqp) { S.eq = EQ_PRESETS[d.eqp].slice(); saveS(); applyEq(); return renderSetBody(); }
+  if (d.snd) return setSnd(d.snd); if (d.lv) { S.osLv = d.lv; saveS(); applyEq(); return renderSetBody(); }
   const a = d.act; if (!a) return;
   if (a === 'keysReset') { S.keys = {...KEY_DEF}; saveS(); renderSetBody(); }
   if (a === 'tut') { setL.close(); openTut(0); } if (a === 'scan') scanSilence(true); if (a === 'ffPrep') ffPrepare(); if (a === 'convAll') convert(tracks.filter(needsConv).map(x => x.id));
@@ -1060,8 +1110,77 @@ function onSetClick(e) {
   if (a === 'speakTest') speakName({name: t('ex.skA')}, 'FP');
   if (a.startsWith('diag') || a === 'cacheRebuild') diagAct(a);
 }
-function onSetInput(e) { const r = e.target; if (r.dataset.eq == null) return; S.eq[+r.dataset.eq] = +r.value; saveS(); applyEq(); fill(r); r.parentElement.querySelector('b').textContent = (+r.value > 0 ? '+' : '') + r.value; }
+function onSetInput(e) { const r = e.target; if (r.dataset.jn) return joinInput(r); if (r.dataset.eq == null) return; S.eq[+r.dataset.eq] = +r.value; saveS(); applyEq(); fill(r); }
 $('bSet').onclick = () => openSettings();
+
+/* ========== 曲のつなぎ(フェードアウト → 曲間 → フェードイン)========== */
+function joinHtml() {
+  const col = (k, sec, max) => `<div class="jc${sec && !S[k] ? ' off' : ''}"><div class="jh"><b>${t(sec ? 'set.' + k : 'gap')}</b>${sec ? swHtml(k) : ''}</div><div class="jv"><input type="range" data-jn="${sec || 'gap'}" min="${sec ? 0.5 : 0}" max="${sec ? max : Math.max(max, gap)}" step="0.5" value="${sec ? S[sec] : gap}" ${sec && !S[k] ? 'disabled' : ''} aria-label="${esc(t(sec ? 'set.' + sec : 'gap'))}"><output class="n">${secTxt(sec ? S[sec] : gap)}</output></div></div>`;
+  return `<section class="join"><h3>${t('a.joinT')}</h3><svg id="joinG" viewBox="0 0 640 132" aria-hidden="true"></svg><div class="jcs">${col('fadeOut', 'fadeOutSec', 5)}${col('gap', '', 10)}${col('fadeIn', 'fadeInSec', 5)}</div><p class="set-d">${t('a.joinD')}</p></section>`;
+}
+function joinInput(r) { const k = r.dataset.jn, v = +r.value; if (k === 'gap') setGap(v); else { S[k] = v; saveS(); } fill(r); r.nextElementSibling.textContent = secTxt(v); drawJoin(); }
+function drawJoin() {
+  const g = document.getElementById('joinG'); if (!g) return;
+  // 横軸は秒。3つの区間が入るように、全体を同じ縮尺で描く
+  const fo = S.fadeOut ? S.fadeOutSec : 0, fi = S.fadeIn ? S.fadeInSec : 0, gp = Math.min(gap, 10), k = Math.min(34, 420 / Math.max(6, fo + gp + fi)), w = (fo + gp + fi) * k, x0 = 320 - w / 2, x1 = x0 + fo * k, x2 = x1 + gp * k, x3 = x2 + fi * k, mid = 56;
+  let h = '';
+  for (let i = 0, x = 4; x < 638; i++, x += 7) {
+    if (x > x1 && x < x2) continue; const a = x < x0 || x > x3 ? 1 : x <= x1 ? 1 - (x - x0) / (x1 - x0) : (x - x2) / (x3 - x2);
+    const n = 0.42 + 0.34 * Math.abs(Math.sin(i * 1.7)) + 0.24 * Math.abs(Math.sin(i * 0.61 + 1)), y = Math.max(1.5, n * 44 * a); h += `<path d="M${x} ${mid - y}V${mid + y}" class="${x < x1 || (x <= x1 + 1 && fo) ? 'wa' : 'wb'}${a < 1 ? ' fd' : ''}"/>`;
+  }
+  const line = `M0 ${mid - 48}H${x0}L${x1} ${fo ? mid : mid - 48}${fo ? '' : `V${mid}`}H${x2}${fi ? `L${x3} ${mid - 48}` : `V${mid - 48}`}H640`;
+  const br = (a, b, s) => b - a > 3 ? `<path class="br" d="M${a + 1.5} 112V118H${b - 1.5}V112"/><text x="${(a + b) / 2}" y="131">${s}</text>` : '';
+  g.innerHTML = h + `<path class="ev" d="${line}"/>` + br(x0, x1, secTxt(fo)) + br(x1, x2, secTxt(gap)) + br(x2, x3, secTxt(fi));
+}
+
+/* ========== 音質 ========== */
+const uiSnd = () => { $('bSnd').className = 'm-' + S.snd; $('bSnd').innerHTML = S.snd === 'os' ? osLogo() : `${ic('eq')}<span>${t(S.snd === 'eq' ? 'a.sndEqS' : 'cat.sound')}</span>`; };
+$('bSnd').onclick = () => openSettings('sound');
+function setSnd(m) { S.snd = m; S.eqOn = m === 'eq'; saveS(); applyEq(); uiSnd(); renderSetBody(); logOp(t('a.sndT') + ': ' + (m === 'os' ? 'OTOBAKOsound' : t(m === 'eq' ? 'a.sndEq' : 'a.sndOff'))); }
+const eqName = () => Object.keys(EQ_PRESETS).find(p => EQ_PRESETS[p].every((v, i) => v === S.eq[i]));
+function soundHtml() {
+  const m = S.snd, mode = (k, a, b) => `<button data-snd="${k}" class="md${m === k ? ' on' : ''}" aria-pressed="${m === k}"><span class="mt">${a}</span><small>${b}</small></button>`, nm = eqName();
+  const head = m === 'os' ? osLogo('big') : `<b class="dt">${t(m === 'eq' ? 'a.sndEq' : 'a.sndOff')}</b>`;
+  let p = '';
+  if (m === 'os') p = `<div class="osp"><div class="osl"><div><b>${t('a.osLv')}</b><span class="set-d">${t('a.osLvD')}</span></div><span class="seg">${['lo', 'mid', 'hi'].map(l => `<button data-lv="${l}" class="${S.osLv === l ? 'on' : ''}">${t('a.osLv.' + l)}</button>`).join('')}</span></div>
+    <ul class="osf">${[1, 2, 3].map(i => `<li><b>${t('a.osF' + i)}</b><span>${t('a.osF' + i + 'd')}</span></li>`).join('')}</ul></div>`;
+  if (m === 'eq') p = `<div class="eqp"><div class="chs wrapc">${Object.keys(EQ_PRESETS).map(k => `<button data-eqp="${k}" class="${nm === k ? 'on' : ''}">${t('eqp.' + k)}</button>`).join('')}</div>
+    <div class="fds">${EQF.map(([f], i) => `<div class="fd" data-fd="${i}" role="slider" tabindex="0" aria-label="${fName(f)}" aria-orientation="vertical" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="${S.eq[i]}"><output class="n"></output><span class="fr"><i class="fl"></i><i class="kn"></i></span><b>${fName(f)}</b><small>${t('a.band' + i)}</small></div>`).join('')}</div></div>`;
+  return `<div class="deck m-${m}"><div class="dk-h">${head}${m === 'off' ? '' : `<button class="cmpb" id="sndHold">${t('a.hold')}</button>`}</div><canvas id="dkC"></canvas><div class="dk-f">${[60, 250, 1000, 4000, 12000].map(f => `<span style="left:${fx(f) * 100}%">${fName(f)}</span>`).join('')}</div></div>
+    <div class="mds">${mode('os', osLogo(), t('a.sndOsD'))}${mode('eq', t('a.sndEq'), t('a.sndEqD'))}${mode('off', t('a.sndOff'), t('a.sndOffD'))}</div>${p}<p class="set-d">${t(m === 'os' ? 'a.osNote' : 'a.sndTip')}</p>`;
+}
+const fName = f => f >= 1000 ? f / 1000 + 'kHz' : f + 'Hz', fx = f => Math.log(f / 40) / Math.log(16000 / 40), xf = x => 40 * Math.pow(400, x);
+function paintFd(d) { const v = S.eq[+d.dataset.fd], y = (12 - v) / 24 * 100; d.querySelector('output').textContent = (v > 0 ? '+' : '') + v; d.setAttribute('aria-valuenow', v); d.querySelector('.kn').style.top = y + '%'; const f = d.querySelector('.fl'); f.style.top = Math.min(50, y) + '%'; f.style.height = Math.abs(50 - y) + '%'; }
+function setFd(d, v) { v = Math.max(-12, Math.min(12, Math.round(v))); const i = +d.dataset.fd; if (S.eq[i] === v) return; S.eq[i] = v; paintFd(d); applyEq(); saveS(); const nm = eqName(); document.querySelectorAll('[data-eqp]').forEach(b => b.classList.toggle('on', b.dataset.eqp === nm)); }
+let deckRun = 0;
+function startDeck() {
+  document.querySelectorAll('.fd').forEach(d => {
+    paintFd(d); const r = d.querySelector('.fr'), at = e => { const b = r.getBoundingClientRect(); setFd(d, 12 - (e.clientY - b.top) / b.height * 24); };
+    d.onpointerdown = e => { d.setPointerCapture(e.pointerId); d.dataset.on = 1; at(e); }; d.onpointermove = e => { if (d.dataset.on) at(e); }; d.onpointerup = d.onpointercancel = () => { delete d.dataset.on; }; d.ondblclick = () => setFd(d, 0);
+    d.onkeydown = e => { const s = {ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1}[e.key]; if (s) { e.preventDefault(); setFd(d, S.eq[+d.dataset.fd] + s); } };
+  });
+  const h = document.getElementById('sndHold'); if (osHold) { osHold = false; applyEq(); }
+  if (h) { const on = v => { if (osHold === v) return; osHold = v; applyEq(); h.classList.toggle('on', v); h.textContent = t(v ? 'a.holding' : 'a.hold'); }; h.onpointerdown = e => { h.setPointerCapture(e.pointerId); on(true); }; h.onpointerup = h.onpointercancel = h.onblur = () => on(false); h.onkeydown = e => { if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); on(true); } }; h.onkeyup = () => on(false); h.oncontextmenu = e => e.preventDefault(); }
+  const id = ++deckRun, cv = document.getElementById('dkC'), g = cv.getContext('2d'), N = 56, bar = new Float32Array(N), cap = new Float32Array(N); let data = null;
+  const frame = () => {
+    if (id !== deckRun) return; if (!cv.isConnected) { osHold && (osHold = false, applyEq()); return; }
+    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    if (ana && !au.paused) { data ||= new Uint8Array(ana.frequencyBinCount); ana.getByteFrequencyData(data); } else data = null;
+    const bw = W / N, hz = ana ? actx.sampleRate / ana.fftSize : 1;
+    for (let i = 0; i < N; i++) {
+      let v = 0; if (data) { const a = Math.max(1, Math.floor(xf(i / N) / hz)), b = Math.max(a + 1, Math.ceil(xf((i + 1) / N) / hz)); for (let j = a; j < b && j < data.length; j++) v = Math.max(v, data[j]); v = Math.pow(v / 255, 1.5); }
+      bar[i] += (v - bar[i]) * (v > bar[i] ? 0.6 : 0.18); cap[i] = Math.max(cap[i] - 0.008, bar[i]);
+      const y = bar[i] * (H - 8); g.fillStyle = '#4f9dff59'; g.fillRect(i * bw + 1, H - y, bw - 2.5, y); if (cap[i] > 0.01) { g.fillStyle = '#bfe0ff'; g.fillRect(i * bw + 1, H - cap[i] * (H - 8) - 2, bw - 2.5, 1.6); }
+    }
+    const Y = db => H / 2 - db / 15 * (H / 2 - 6), mode = osHold ? 'off' : S.snd; g.strokeStyle = '#ffffff1f'; g.lineWidth = 1; for (const d of [-10, 0, 10]) { g.beginPath(); g.moveTo(0, Y(d)); g.lineTo(W, Y(d)); g.stroke(); }
+    const path = fn => { g.beginPath(); for (let x = 0; x <= W; x += 3) { const y = Y(fn(xf(x / W))); x ? g.lineTo(x, y) : g.moveTo(x, y); } };
+    if (mode === 'os') { g.beginPath(); for (let x = 0; x <= W; x += 4) { const y = Y(osCurve(S.osLv, xf(x / W), 1)); x ? g.lineTo(x, y) : g.moveTo(x, y); } for (let x = W; x >= 0; x -= 4) g.lineTo(x, Y(osCurve(S.osLv, xf(x / W), 0))); g.closePath(); g.fillStyle = '#6db4ff40'; g.fill(); }
+    path(mode === 'os' ? f => osCurve(S.osLv, f, 0.35) : mode === 'eq' ? f => EQF.reduce((a, [f0, ty], i) => a + bandDb(ty, f0, 0.9, S.eq[i], f), 0) : () => 0);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke();
+    requestAnimationFrame(frame);
+  }; frame();
+}
 
 /* ========== 診断 ========== */
 const SHELL = {db: 'otobaco-alpha-shell', store: 'f'};
@@ -1124,7 +1243,7 @@ let persistNG = false, storeTxt = '';
 async function storage() { const l = await storageLevel(); if (!l) return; const mb = x => x > 1e9 ? (x / 1e9).toFixed(1) + 'GB' : Math.round(x / 1e6) + 'MB'; storeTxt = t('storeUse', {u: mb(l.usage), f: mb(l.free)}) + (persistNG ? ' ' + t('notPersistT') : ''); }
 const netChip = () => { $('net').hidden = navigator.onLine; $('net').textContent = t('net.off'); $('net').title = t('net.offT'); };
 addEventListener('online', netChip); addEventListener('offline', netChip);
-function relabel() { applyI18n(); netChip(); uiGaps(); setPP(); renderAll(); updateNp(); storage(); }
+function relabel() { applyI18n(); netChip(); uiGaps(); uiSnd(); setPP(); renderAll(); updateNp(); storage(); }
 function bkReminder() {
   if (!S.bkRemind || !tracks.length) return; let first = +LS.get('first') || 0; if (!first) { first = Date.now(); LS.set('first', String(first)); }
   if (LS.get('bkr') === new Date().toDateString()) return; const days = Math.floor((Date.now() - (lastBk() || first)) / 86400000);
@@ -1140,7 +1259,7 @@ function bkReminder() {
   collapsed = new Set((await getOne('kv', 'collapsed')) || []); libView = (await getOne('kv', 'libView')) === 'sk' ? 'sk' : 'songs';
   const v = await getOne('kv', 'vol'), lm = await getOne('kv', 'limit'), g = await getOne('kv', 'gap'); if (v != null) volume = v; limit = LIMITS.includes(lm) ? lm : 0; gap = g != null ? g : 1;
   shuffle = !!(await getOne('kv', 'shuffle')); repeat = (await getOne('kv', 'repeat')) || 0; const last = await getOne('kv', 'last');
-  uiVol(); applyFadeVal(); fill($('seek')); uiGaps(); setPP();
+  uiVol(); uiSnd(); applyFadeVal(); fill($('seek')); uiGaps(); setPP();
   if (last?.queue?.length) {
     ctx = last.ctx; queue = last.queue.filter(e => isSk(e) ? skById(e.slice(2)) : byId(e)); let i = queue.indexOf(last.queue[last.qi]);
     if (queue.length === last.queue.length) i = last.qi; // 同じ人が2回出る順番でも、続きの場所を正しく戻す
