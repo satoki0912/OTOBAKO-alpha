@@ -1,7 +1,7 @@
 // おとばこα 中核(データ・再生・取り込み・バックアップ・変換)。画面は ui.js
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.4.0';
+const VERSION = '1.0.3';
 
 /* ========== 設定 ==========
    項目の名前は「おとばこ」と同じ。バックアップをどちらの版でも読めるように、αで使わない項目(skin など)も消さずに持っておく */
@@ -11,7 +11,8 @@ const DEF = {
   yomiOn: false, catView: 'list', catIcon: 'm', cdOn: false, cdSec: 5,
   pracLock: true, pracConfirm: true, bkAuto: true, bkRemind: 14, updMode: 'ask',
   eqOn: true, eq: [0, 0, 0, 0, 0], snd: null, osLv: 'mid', // snd: os=OTOBAKOsound / eq=自分で調整 / off=そのまま
-  nextBig: true, speak: false, clock: true, marquee: true,
+  splash: true, nextBig: true, speak: false, clock: true, clk: null, // clk: digi=デジタル / rect=角丸のアナログ / round=丸い掛け時計 / none=なし
+  marquee: true,
   mode: 'auto', fs: 'm', den: 'normal', rowTime: 'clock',
   keys: null, lang: 'ja'
 };
@@ -27,8 +28,12 @@ let S = {...DEF};
 try { Object.assign(S, JSON.parse(LS.get('settings') || localStorage.getItem('otobako-settings') || '{}')); } catch {}
 S.keys = {...KEY_DEF, ...(S.keys || {})};
 if (!Array.isArray(S.eq) || S.eq.length !== 5) S.eq = [0, 0, 0, 0, 0];
-if (!['os', 'eq', 'off'].includes(S.snd)) S.snd = S.eqOn && S.eq.some(Boolean) ? 'eq' : 'off';
+// 音質の初期設定は OTOBAKOsound。以前の「そのまま」は自動で入った値なので、一度だけ切り替える(自分で調整した音は残す)
+if (!S.sndV) { if (S.snd !== 'eq' || !S.eq.some(Boolean)) { S.snd = 'os'; S.eqOn = false; } S.sndV = 1; }
+if (!['os', 'eq', 'off'].includes(S.snd)) S.snd = 'os';
+if (!['digi', 'rect', 'round', 'none'].includes(S.clk)) S.clk = S.clock === false ? 'none' : 'digi';
 const saveS = () => LS.set('settings', JSON.stringify(S));
+saveS();
 
 /* ========== ことば ========== */
 let L = I18N[S.lang] ? S.lang : 'ja';
@@ -48,6 +53,7 @@ function applyI18n() {
 const P = {
   play:'<path class="f" d="M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.3-7.2c.6-.4.6-1.4 0-1.8L8.6 3.9C7.9 3.5 7 4 7 4.8z"/>',
   pause:'<rect class="f" x="6" y="4" width="4" height="16" rx="1.2"/><rect class="f" x="14" y="4" width="4" height="16" rx="1.2"/>',
+  fromtop:'<path d="M5 4.5h14"/><path class="f" d="M8.5 9.4v10c0 .7.8 1.1 1.4.8l7.6-5c.5-.3.5-1.1 0-1.5l-7.6-5c-.6-.4-1.4 0-1.4.7z"/>',
   prev:'<path class="f" d="M19 5.2v13.6c0 .8-.9 1.3-1.6.8L8 12.8c-.6-.4-.6-1.2 0-1.6l9.4-6.8c.7-.5 1.6 0 1.6.8z"/><rect class="f" x="5" y="4.5" width="2" height="15" rx="1"/>',
   next:'<path class="f" d="M5 5.2v13.6c0 .8.9 1.3 1.6.8l9.4-6.8c.6-.4.6-1.2 0-1.6L6.6 4.4C5.9 3.9 5 4.4 5 5.2z"/><rect class="f" x="17" y="4.5" width="2" height="15" rx="1"/>',
   shuffle:'<path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 4.8C14.3 16 15.5 17 17.5 17H21M3 17h3.5c1.4 0 2.4-.5 3.2-1.4M14.3 8.4c.8-.9 1.8-1.4 3.2-1.4H21M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/>',

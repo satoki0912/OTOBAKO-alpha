@@ -134,7 +134,7 @@ let view = 'rink';
 function setView(v) {
   if (locked() && v !== 'rink' && v !== 'order') { toast(t('prac.locked')); return; }
   if (wide() && v === 'order') v = 'rink';
-  view = v; document.body.dataset.view = v;
+  view = v; document.body.dataset.view = v; placeClock();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'songs' || v === 'sk') { libView = v; put('kv', v, 'libView').catch(() => {}); $('q').value = libQ[v]; renderLibHead(); renderLib(); renderSk(); }
   renderPl(); renderStage(); requestAnimationFrame(() => { sizeRink(); marquee(); });
@@ -146,7 +146,7 @@ new ResizeObserver(() => sizeRink()).observe($('rink'));
 const libOpen = () => view === 'songs' || view === 'sk';
 
 function applyLook() {
-  const h = document.documentElement.dataset; h.mode = S.mode; h.fs = S.fs; h.den = S.den; $('clock').hidden = !S.clock;
+  const h = document.documentElement.dataset; h.mode = S.mode; h.fs = S.fs; h.den = S.den; placeClock();
 }
 function renderAll() { renderLibHead(); renderLib(); renderSk(); renderPl(); renderStage(); }
 
@@ -167,7 +167,7 @@ function sizeRink() {
     a += loop(170, 1, 0) + loop(130, 1, .06) + loop(210, 1, .13);
     $('etch').innerHTML = a;
   }
-  fitName();
+  fitName(); placeClock();
 }
 function fitName() {
   const n = $('now').querySelector('.nn'); if (!n) return;
@@ -363,7 +363,7 @@ function renderPl() {
   $('plName').querySelector('b').textContent = p ? p.name : t('a.noPlName');
   const prog = p?.prog || 'FP';
   progSw(p, prog);
-  $('rndN').textContent = t('roundN', {n: p?.round || 1}); $('rndRow').hidden = !p?.ids.length;
+  const none = !p?.ids.length; $('rndN').textContent = none ? '' : t('roundN', {n: p.round || 1}); $('progSeg').hidden = none;
   for (const i of [...plSelSet]) if (!p || i >= p.ids.length) plSelSet.delete(i);
   if (!p || !p.ids.length) { list.innerHTML = `<div class="empty"><p>${libOpen() ? t('a.emptyOrdLib') : t('a.emptyOrd')}</p></div>`; $('cSum').textContent = ''; ordBar(); return; }
   if (insAt != null && insAt >= p.ids.length) insAt = null;
@@ -391,7 +391,7 @@ function renderCalc() {
   let h = '';
   if (shuffle && ctxPl() === p.id) h = t('shuffling');
   else {
-    const two = (l, d, e) => `<span><b class="n end">${hm(e)}</b>${t('a.ends')}</span><span>${l}<b class="n">${fmt(d)}</b></span>`;
+    const two = (l, d, e) => `<span>${l}<b class="n">${fmt(d)}</b></span><span><b class="n end">${hm(e)}</b>${t('a.ends')}</span>`;
     const one = plSelSet.size === 1 ? [...plSelSet][0] : -1;
     if (one >= 0 && (!pl.playing || one >= qi) && pl.ends[one] != null) h = two(t('a.toN', {n: one + 1}), pl.ends[one], pl.ends[one]);
     else h = two(pl.playing ? t('a.rest') : t('a.total'), pl.playing ? pl.end : pl.total, pl.end);
@@ -505,6 +505,14 @@ $('ordList').onclick = e => {
   ordBar(); renderCalc();
 };
 $('ordList').ondblclick = e => { const r = e.target.closest('.oi'); if (!r) return; if (locked()) return void tapPlay(r); plSelSet.clear(); playFrom(+r.dataset.i); };
+// 最初から再生:いつでも押せる。途中で押したときは、元の場所へ戻れるようにしておく
+function fromTop() {
+  if (!curP()?.ids.length) { toast(t('a.needOrder'), 3500); return; }
+  const was = curUrl && qi >= 0 && (qi > 0 || au.currentTime > 5) ? {q: queue.slice(), c: ctx, i: qi, s: au.currentTime, pg: nowPg, on: isPlaying() || wantPlay} : null;
+  plSelSet.clear(); playFrom(0); logOp(t('playFromTop'));
+  toast(t('a.topDone'), 2400, was && !pracOn ? {label: t('a.back'), run: async () => { cancelGap(); if (cdT) cancelCd(); queue = was.q; ctx = was.c; if (shuffle) { qi = was.i; makeOrder(); } await playAt(was.i, was.on, was.pg); const go = () => seekTo(was.s); au.readyState ? go() : au.addEventListener('loadedmetadata', go, {once: true}); renderAll(); }} : null);
+}
+$('bTop').onclick = () => withConfirm($('bTop'), fromTop); $('bTopS').onclick = () => withConfirm($('bTopS'), fromTop);
 const tapPlay = r => { snap(); playFrom(+r.dataset.i); };
 $('ordList').onkeydown = e => {
   const r = e.target.closest('.oi'); if (!r) return;
@@ -523,7 +531,6 @@ $('plName').onclick = () => openMenu($('plName'), [
 $('bPlMenu').onclick = () => {
   const p = curP(), has = !!p?.ids.length;
   openMenu($('bPlMenu'), [
-    {ic: 'play', label: t('playFromTop'), off: !has, run: () => playFrom(0)},
     {ic: 'repeat', label: t('a.round1'), off: !p, run: async () => { await patchPl(p, {prog: 'FP', round: 1}); renderPl(); updateNp(); toast(t('roundResetDone')); }},
     '-', {ic: 'edit', label: t('rename'), off: !p, run: async () => { if (guard()) return; const n = await askText(t('renPlQ'), p.name); if (n) { await patchPl(p, {name: n}); renderPl(); } }},
     {ic: 'copy', label: t('a.dup'), off: !p, run: async () => { if (guard()) return; const q = {...p, id: uid(), name: t('a.dupName', {n: p.name}), ids: p.ids.slice(), prog: 'FP', round: 1}; pls.push(q); await put('playlists', q); await selectPl(q.id); toast(t('a.duped')); }},
@@ -963,9 +970,33 @@ function marquee() {
 
 /* ========== 時計 ========== */
 const LOCALE = {ja: 'ja-JP', en: 'en-US', ko: 'ko-KR', zht: 'zh-TW', zhs: 'zh-CN'};
+/* 文字盤。rect:角の丸い長方形(目盛りも角丸の枠に沿う) / round:昔ながらの丸い掛け時計 */
+function face(k) {
+  let m = ''; const P = Math.PI;
+  if (k === 'rect') {
+    // 中心から伸ばした線が、角丸の枠(半幅 a・半高 b・角 r)とぶつかる所を探す
+    const hit = (th, a, b, r) => { const x = Math.sin(th), y = -Math.cos(th), ins = s => { const X = Math.abs(x * s), Y = Math.abs(y * s); if (X > a || Y > b) return false; const u = X - (a - r), v = Y - (b - r); return u <= 0 || v <= 0 || u * u + v * v <= r * r; }; let lo = 0, hi = 90; for (let i = 0; i < 22; i++) { const s = (lo + hi) / 2; ins(s) ? lo = s : hi = s; } return [x * lo, y * lo]; };
+    for (let i = 0; i < 60; i++) { const th = i * P / 30, h = i % 5 === 0, q = i % 15 === 0, A = hit(th, 54, 40, 21), d = h ? (q ? 0 : 9) : 0; if (h && !q) { const l = Math.hypot(...A), f = (l - d) / l; m += `<path class="tk" d="M${A[0].toFixed(2)} ${A[1].toFixed(2)}L${(A[0] * f).toFixed(2)} ${(A[1] * f).toFixed(2)}"/>`; } else if (!h) m += `<circle class="dt" cx="${A[0].toFixed(2)}" cy="${A[1].toFixed(2)}" r=".95"/>`; }
+    m += [['12', 0, -27.5], ['3', 47, 5.6], ['6', 0, 38.6], ['9', -47, 5.6]].map(([n, x, y]) => `<text x="${x}" y="${y}">${n}</text>`).join('');
+    return `<svg class="ck-rect" viewBox="-64 -50 128 100" aria-hidden="true"><rect class="rim" x="-62" y="-48" width="124" height="96" rx="29"/><rect class="fc" x="-59" y="-45" width="118" height="90" rx="26"/>${m}<g data-h="h"><path class="hd" d="M0 5V-21"/></g><g data-h="m"><path class="hd mn" d="M0 5V-33"/></g><g data-h="s"><path class="sc" d="M0 9V-36"/></g><circle class="pin" r="3.1"/><circle class="pin2" r="1.2"/></svg>`;
+  }
+  for (let i = 0; i < 60; i++) { const a = i * P / 30, h = i % 5 === 0, s = Math.sin(a), c = -Math.cos(a), r1 = 41.5, r2 = h ? 36.6 : 38.8; m += `<path class="${h ? 'tk' : 'tm'}" d="M${(s * r1).toFixed(2)} ${(c * r1).toFixed(2)}L${(s * r2).toFixed(2)} ${(c * r2).toFixed(2)}"/>`; }
+  for (let i = 1; i <= 12; i++) { const a = i * P / 6; m += `<text class="${i % 3 ? 'nx' : ''}" x="${(Math.sin(a) * 28.6).toFixed(2)}" y="${(-Math.cos(a) * 28.6 + 4).toFixed(2)}">${i}</text>`; }
+  return `<svg class="ck-round" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="rim" r="49"/><circle class="rim2" r="45.4"/><circle class="fc" r="43.6"/>${m}<g data-h="h"><path class="hd" d="M-1.9 7L-2.7 -13L0 -23.5L2.7 -13L1.9 7Z"/></g><g data-h="m"><path class="hd" d="M-1.5 8L-2 -20L0 -36L2 -20L1.5 8Z"/></g><g data-h="s"><path class="sc" d="M0 13V-37"/><circle class="sd" cy="9" r="2.6"/></g><circle class="pin" r="2.7"/><circle class="pin2" r="1"/></svg>`;
+}
+const setHands = d => { const s = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); document.querySelectorAll('.ana [data-h]').forEach(g => { const k = g.dataset.h; g.style.transform = `rotate(${k === 's' ? s * 6 : k === 'm' ? s / 10 : s / 120}deg)`; }); };
+// 広い画面の曲かけでは、リンクの右上の角(空いている所)に大きく掛ける。ほかの画面では上の帯に小さく出す
+let clkNow = '';
+function placeClock() {
+  const an = S.clk === 'rect' || S.clk === 'round', r = an && wide() && view === 'rink' ? $('rink').getBoundingClientRect() : null, big = !!r?.width && r.height > 260, key = S.clk + big;
+  $('clock').hidden = S.clk === 'none'; $('clkT').hidden = an; $('clkS').hidden = !an || big; $('clkB').hidden = !big;
+  if (big) { const s = Math.max(84, Math.min(124, r.height * .235)), w = S.clk === 'rect' ? s * 1.18 : s; $('clkB').style.cssText = `width:${w}px;left:${r.right - w + 6}px;top:${r.top - s * .36}px`; }
+  if (key !== clkNow) { clkNow = key; $('clkS').innerHTML = an && !big ? face(S.clk) : ''; $('clkB').innerHTML = big ? face(S.clk) : ''; setHands(new Date()); }
+}
 function tickClock() {
   const d = new Date(); $('clkT').innerHTML = `${pad2(d.getHours())}:${pad2(d.getMinutes())}<i>${pad2(d.getSeconds())}</i>`;
   try { $('clkD').textContent = d.toLocaleDateString(LOCALE[L], {month: 'numeric', day: 'numeric', weekday: 'short'}); } catch {}
+  setHands(d);
   if (pracOn) $('prEl').textContent = fmt((Date.now() - pracT0) / 1000);
   if (d.getSeconds() === 0 && au.paused) renderCalc();
   setTimeout(tickClock, 1005 - d.getMilliseconds());
@@ -1034,7 +1065,7 @@ const SET = [
   {id: 'prac', icon: 'prac', items: [{k: 'pracLock', type: 'sw'}, {k: 'pracConfirm', type: 'sw'}, {type: 'prac'}]},
   {id: 'tracks', icon: 'note', items: [{k: 'silence', type: 'sw', extra: 'scan'}, {k: 'trackVol', type: 'sw'}, {k: 'smartSort', type: 'sw'}, {k: 'yomiOn', type: 'sw'}, {k: 'convQ', type: 'seg', opts: ['hi', 'lo'], extra: 'conv'}]},
   {id: 'sound', icon: 'eq', items: [{type: 'sound'}]},
-  {id: 'display', icon: 'eye', items: [{k: 'mode', type: 'seg', opts: ['auto', 'light', 'dark']}, {k: 'fs', type: 'seg', opts: ['s', 'm', 'l', 'xl']}, {k: 'den', type: 'seg', opts: ['compact', 'normal', 'comfy']}, {k: 'nextBig', type: 'sw'}, {k: 'rowTime', type: 'seg', opts: ['clock', 'cum']}, {k: 'catView', type: 'seg', opts: ['list', 'icon']}, {k: 'catIcon', type: 'seg', opts: ['s', 'm', 'l'], when: () => S.catView === 'icon'}, {k: 'clock', type: 'sw'}, {k: 'marquee', type: 'sw'}]},
+  {id: 'display', icon: 'eye', items: [{k: 'mode', type: 'seg', opts: ['auto', 'light', 'dark']}, {k: 'fs', type: 'seg', opts: ['s', 'm', 'l', 'xl']}, {k: 'den', type: 'seg', opts: ['compact', 'normal', 'comfy']}, {k: 'splash', type: 'sw', act: ['splashNow', 'a.look']}, {k: 'nextBig', type: 'sw'}, {k: 'rowTime', type: 'seg', opts: ['clock', 'cum']}, {k: 'catView', type: 'seg', opts: ['list', 'icon']}, {k: 'catIcon', type: 'seg', opts: ['s', 'm', 'l'], when: () => S.catView === 'icon'}, {type: 'clk'}, {k: 'marquee', type: 'sw'}]},
   {id: 'backup', icon: 'backup', items: [{type: 'backup'}, {k: 'bkAuto', type: 'sw'}, {k: 'bkRemind', type: 'seg', opts: [0, 7, 14, 30]}]},
   {id: 'keys', icon: 'key', items: [{type: 'keys'}]},
   {id: 'lang', icon: 'globe', items: [{k: 'lang', type: 'seg', opts: ['ja', 'en', 'ko', 'zht', 'zhs']}]},
@@ -1062,6 +1093,7 @@ function renderSetBody() {
   if (!setL) return;
   const c = SET.find(x => x.id === setCat); $('setT').textContent = t(c.id === 'prac' ? 'a.prac' : 'cat.' + c.id);
   $('setB').innerHTML = c.items.filter(i => !i.when || i.when()).map(it => {
+    if (it.type === 'clk') return `<div class="set-r clkr"><div class="set-l"><b>${t('a.clkT')}</b><span class="set-d">${t('a.clkD')}</span></div><div class="clks">${['digi', 'rect', 'round', 'none'].map(k => `<button data-clk="${k}" class="${S.clk === k ? 'on' : ''}" aria-pressed="${S.clk === k}"><span class="cv">${k === 'digi' ? `<b class="n">${clock(new Date())}</b>` : k === 'none' ? '<i class="no"></i>' : `<span class="ana">${face(k)}</span>`}</span>${t('a.clk.' + k)}</button>`).join('')}</div></div>`;
     if (it.type === 'join') return joinHtml(); if (it.type === 'sound') return soundHtml();
     if (it.type === 'keys') return `<p class="set-d">${t('keysDesc')}</p>` + Object.keys(KEY_DEF).map(a => setRow(t('act.' + a), '', `<kbd class="${keyCap === a ? 'cap' : ''}">${keyCap === a ? t('pressKey') : S.keys[a] ? esc(keyLabel(S.keys[a])) : t('unset')}</kbd><button class="q sm" data-key="${a}">${t('change')}</button>`)).join('') + `<div class="set-r"><button class="q" data-act="keysReset">${t('resetDefault')}</button></div>`;
     if (it.type === 'backup') return setRow(t('bk.exp'), `${t('a.bkExpD')}<br>${t('bk.sum2', {a: tracks.length, b: skaters.length, c: pls.length, d: bkMB(tracks.reduce((x, y) => x + (y.size || 0), 0))})}<br>${esc(bkLastText())}`, `<button class="pri" data-act="bkSave">${ic('backup')}${t('bk.save')}</button>${bkCanShare() ? `<button class="q" data-act="bkShare">${ic('share')}${t('bk.share')}</button>` : ''}`)
@@ -1078,11 +1110,11 @@ function renderSetBody() {
     if (it.extra === 'conv') more = `<div class="set-sub" id="ffInfo"></div>`;
     if (it.extra === 'scan' && S.silence) more = `<div class="set-sub"><span id="scanInfo"></span><button class="q sm" data-act="scan">${t('scanNow')}</button></div>`;
     if (it.extra === 'speakTest' && S.speak) more = `<div class="set-sub"><span>${t('speakNote')}</span><button class="q sm" data-act="speakTest">${t('speakTest')}</button></div>`;
-    return setRow(t('set.' + k), t('set.' + k + '.d'), it.type === 'sw' ? swHtml(k) : segHtml(k, it.opts), more);
+    return setRow(t('set.' + k), t('set.' + k + '.d'), it.type === 'sw' ? (it.act ? `<button class="q" data-act="${it.act[0]}">${ic('play')}${t(it.act[1])}</button>` : '') + swHtml(k) : segHtml(k, it.opts), more);
   }).join('');
   $('setB').querySelectorAll('input[type=range]').forEach(fill); updScanInfo(); updConvUI();
   if (c.id === 'diag') { diagBusy = false; diagFill(); }
-  if (c.id === 'play') drawJoin(); if (c.id === 'sound') startDeck();
+  if (c.id === 'display') setHands(new Date()); if (c.id === 'play') drawJoin(); if (c.id === 'sound') startDeck();
 }
 function setVal(k, v) {
   S[k] = v; saveS();
@@ -1101,12 +1133,14 @@ function onSetClick(e) {
   if (d.num) return setVal(d.num, Math.max(+d.min, Math.min(+d.max, Math.round((S[d.num] + +d.d) * 2) / 2)));
   if (d.key) { keyCap = d.key; b.blur(); return renderSetBody(); }
   if (d.eqp) { S.eq = EQ_PRESETS[d.eqp].slice(); saveS(); applyEq(); return renderSetBody(); }
+  if (d.clk) { S.clk = d.clk; S.clock = d.clk !== 'none'; saveS(); placeClock(); return renderSetBody(); }
   if (d.snd) return setSnd(d.snd); if (d.lv) { S.osLv = d.lv; saveS(); applyEq(); return renderSetBody(); }
   const a = d.act; if (!a) return;
   if (a === 'keysReset') { S.keys = {...KEY_DEF}; saveS(); renderSetBody(); }
   if (a === 'tut') { setL.close(); openTut(0); } if (a === 'scan') scanSilence(true); if (a === 'ffPrep') ffPrepare(); if (a === 'convAll') convert(tracks.filter(needsConv).map(x => x.id));
   if (a === 'bkSave') bkExport(false); if (a === 'bkShare') bkExport(true); if (a === 'bkCancel') bkStop = true; if (a === 'oldAdd') oldAdd(); if (a === 'oldDel') oldDel();
   if (a === 'bkPick' || a === 'bkCheck') { bkMode = a === 'bkPick' ? 'restore' : 'check'; $('fBk').click(); }
+  if (a === 'splashNow') { setL.close(); playSplash(); }
   if (a === 'speakTest') speakName({name: t('ex.skA')}, 'FP');
   if (a.startsWith('diag') || a === 'cacheRebuild') diagAct(a);
 }
@@ -1278,7 +1312,7 @@ function bkReminder() {
 /* ========== アプリの更新(再生中・練習中には勝手に切り替えない)========== */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const had = !!navigator.serviceWorker.controller; let pend = false, going = false, bar = null;
-  const go = () => { if (going) return; going = true; location.reload(); }, idle = () => !isPlaying() && !wantPlay && !pracOn;
+  const go = () => { if (going) return; going = true; try { sessionStorage.setItem('oba.noSplash', '1'); } catch {} location.reload(); }, idle = () => !isPlaying() && !wantPlay && !pracOn;
   const offer = () => {
     if (S.updMode === 'auto' && idle()) return go(); if (bar) return;
     bar = el('upd', `<span>${t('upd.msg')}</span><button class="q" data-a="later">${t('upd.later')}</button><button class="pri" data-a="now">${t('upd.now')}</button>`); document.body.appendChild(bar);

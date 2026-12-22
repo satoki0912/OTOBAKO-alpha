@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>おとばこα</title>
 <meta name="description" content="スケートの曲かけのための、オフラインで使える音楽プレーヤー">
-<meta name="oba-ver" content="1.4.0">
+<meta name="oba-ver" content="1.0.3">
 <meta name="theme-color" content="#E6EFF5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#061222" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -17,13 +17,14 @@
 <script>(function(){var s={};try{s=JSON.parse(localStorage.getItem('oba.settings')||'{}')}catch(e){}var d=document.documentElement.dataset;d.mode=s.mode||'auto';d.fs=s.fs||'m';d.den=s.den||'normal'})()</script>
 </head>
 <body data-view="rink">
+<script src="splash.js"></script>
 <input type="file" id="fFiles" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.wma,.aif,.aiff" multiple hidden>
 <input type="file" id="fDir" webkitdirectory multiple hidden>
 <input type="file" id="fBk" hidden>
 <datalist id="clubList"></datalist>
 
 <header id="top">
-  <div class="brand" id="brand"><svg viewBox="0 0 34 24" aria-hidden="true"><rect x="1.5" y="1.5" width="31" height="21" rx="9"/><path d="M17 1.5h6.5a9 9 0 0 1 9 9V12"/></svg><b data-t="appName"></b></div>
+  <div class="brand" id="brand"><svg viewBox="0 0 34 24" aria-hidden="true"><rect x="1.5" y="1.5" width="31" height="21" rx="9"/><path d="M17 1.5h6.5a9 9 0 0 1 9 9V12"/></svg><svg class="wm" viewBox="-3 -80 572 142" role="img" aria-label="OTOBAKO α"><g fill="none" stroke="currentColor" stroke-width="9.5" stroke-linejoin="round"><path transform="translate(4.5)" d="M18 0H26A18 20 0 0 1 26 40H18A18 20 0 0 1 18 0Z"/><path transform="translate(59)" d="M0 0H38M19 0V44.5"/><path transform="translate(106.5)" d="M18 0H26A18 20 0 0 1 26 40H18A18 20 0 0 1 18 0Z"/><path transform="translate(167.5)" d="M0 0H24A9.5 9.5 0 0 1 24 19H0ZM0 19H26A10.5 10.5 0 0 1 26 40H0Z"/><path transform="translate(213)" d="M0 44.5L17 0H21L38 44.5M6 29H32"/><path transform="translate(263)" d="M0 -4.5V44.5M31 -3.2L4 21L32 43.4"/><path transform="translate(305.5)" d="M18 0H26A18 20 0 0 1 26 40H18A18 20 0 0 1 18 0Z"/><path class="al" transform="translate(7.3)" stroke-linecap="round" d="M550.0 54.0C517.8 18.2 459.3 -53.5 419.8 -53.5C386.2 -53.5 365.0 -27.2 365.0 2.1C365.0 32.1 384.7 54.0 416.9 54.0C463.7 54.0 504.7 -3.8 531.0 -74.0"/></g></svg></div>
   <nav id="nav">
     <button data-v="rink"><span data-t="a.navRink"></span></button>
     <button data-v="order" class="only-s"><span data-t="a.navOrder"></span></button>
@@ -36,7 +37,7 @@
   </div>
   <span class="sp"></span>
   <span id="net" class="net" hidden></span>
-  <div class="clock" id="clock"><b class="n" id="clkT"></b><span id="clkD"></span></div>
+  <div class="clock" id="clock"><b class="n" id="clkT"></b><span class="ana" id="clkS"></span><span id="clkD"></span></div>
   <div class="pract" id="prActs">
     <button id="prUndo" class="q"><span data-ic="undo"></span><span data-t="a.back"></span></button>
     <button id="prLog" class="q" data-t="a.log"></button>
@@ -51,6 +52,7 @@
 
 <main>
   <section id="stage">
+    <div class="ana" id="clkB" hidden></div>
     <div id="rink">
       <svg id="boards" aria-hidden="true"><g id="etch"></g><path id="bdT"/><path id="bdP"/></svg>
       <div id="now"></div>
@@ -76,7 +78,10 @@
       <button id="bPlMenu" class="ib" data-t-title="a.more" data-t-aria="a.more" data-ic="more"></button>
     </div>
     <div id="rndRow">
-      <div class="psw" id="progSeg" role="group" data-t-title="progT"><button data-p="FP"><b>FP</b><span><span class="lb" data-t="a.free"></span><small></small></span></button><button data-p="SP"><b>SP</b><span><span class="lb" data-t="a.short"></span><small></small></span></button></div>
+      <div class="ctr">
+        <div class="psw" id="progSeg" role="group" data-t-title="progT"><button data-p="FP"><b>FP</b><span><span class="lb" data-t="a.free"></span><small></small></span></button><button data-p="SP"><b>SP</b><span><span class="lb" data-t="a.short"></span><small></small></span></button></div>
+        <button id="bTop" class="pri top"><span data-ic="play"></span><span class="lb" data-t="playFromTop"></span></button>
+      </div>
       <div class="or"><b id="rndN"></b><span class="osum" id="cSum"></span></div>
     </div>
     <div class="list" id="ordList"></div>
@@ -91,6 +96,7 @@
     <button id="bPrev" class="rb" data-t-aria="prevT" data-t-title="prevT"><span data-ic="prev"></span><span class="lb" data-t="prac.prev"></span></button>
     <button id="bPP" class="rb pp" data-t-aria="playPause" data-t-title="playPause"></button>
     <button id="bNext" class="rb" data-t-aria="nextT" data-t-title="nextT"><span data-ic="next"></span><span class="lb" data-t="prac.nextB"></span></button>
+    <button id="bTopS" class="rb" data-t-aria="playFromTop" data-t-title="playFromTop"><span data-ic="fromtop"></span><span class="lb" data-t="a.fromTopS"></span></button>
     <button id="bStop" class="rb stop"><span data-ic="stop"></span><span class="lb" data-t="prac.stop"></span></button>
   </div>
   <button class="mini" id="mini" data-t-title="a.navRink"></button>
