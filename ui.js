@@ -1170,14 +1170,14 @@ function drawJoin() {
 /* ========== 音質 ========== */
 const uiSnd = () => { $('bSnd').className = 'm-' + S.snd; $('bSnd').innerHTML = S.snd === 'os' ? osLogo() : `${ic('eq')}<span>${t(S.snd === 'eq' ? 'a.sndEqS' : 'cat.sound')}</span>`; };
 $('bSnd').onclick = () => openSettings('sound');
-function setSnd(m) { S.snd = m; S.eqOn = m === 'eq'; saveS(); applyEq(); uiSnd(); renderSetBody(); logOp(t('a.sndT') + ': ' + (m === 'os' ? 'OTOBAKOsound' : t(m === 'eq' ? 'a.sndEq' : 'a.sndOff'))); }
+let sndIn = false; // OTOBAKOsound に替えた瞬間だけ、ロゴの線が走る
+function setSnd(m) { sndIn = m === 'os' && S.snd !== 'os'; S.snd = m; S.eqOn = m === 'eq'; saveS(); applyEq(); uiSnd(); renderSetBody(); sndIn = false; logOp(t('a.sndT') + ': ' + (m === 'os' ? 'OTOBAKOsound' : t(m === 'eq' ? 'a.sndEq' : 'a.sndOff'))); }
 const eqName = () => Object.keys(EQ_PRESETS).find(p => EQ_PRESETS[p].every((v, i) => v === S.eq[i]));
 function soundHtml() {
-  const m = S.snd, mode = (k, a, b) => `<button data-snd="${k}" class="md${m === k ? ' on' : ''}" aria-pressed="${m === k}"><span class="mt">${a}</span><small>${b}</small></button>`, nm = eqName();
-  const head = m === 'os' ? osLogo('big') : `<b class="dt">${t(m === 'eq' ? 'a.sndEq' : 'a.sndOff')}</b>`;
+  const m = S.snd, mode = (k, a, b) => `<button data-snd="${k}" class="md k-${k}${m === k ? ' on' : ''}" aria-pressed="${m === k}"><span class="mt">${a}</span><small>${b}</small></button>`, nm = eqName();
+  const head = m === 'os' ? osLogo('big' + (sndIn ? ' in' : '')) : `<b class="dt">${t(m === 'eq' ? 'a.sndEq' : 'a.sndOff')}</b>`;
   let p = '';
-  if (m === 'os') p = `<div class="osp"><div class="osl"><div><b>${t('a.osLv')}</b><span class="set-d">${t('a.osLvD')}</span></div><span class="seg">${['lo', 'mid', 'hi'].map(l => `<button data-lv="${l}" class="${S.osLv === l ? 'on' : ''}">${t('a.osLv.' + l)}</button>`).join('')}</span></div>
-    <ul class="osf">${[1, 2, 3].map(i => `<li><b>${t('a.osF' + i)}</b><span>${t('a.osF' + i + 'd')}</span></li>`).join('')}</ul></div>`;
+  if (m === 'os') p = `<div class="osp"><div class="osl"><div><b>${t('a.osLv')}</b><span class="set-d">${t('a.osLvD')}</span></div><span class="seg">${['lo', 'mid', 'hi'].map(l => `<button data-lv="${l}" class="${S.osLv === l ? 'on' : ''}">${t('a.osLv.' + l)}</button>`).join('')}</span></div></div>`;
   if (m === 'eq') p = `<div class="eqp"><div class="chs wrapc">${Object.keys(EQ_PRESETS).map(k => `<button data-eqp="${k}" class="${nm === k ? 'on' : ''}">${t('eqp.' + k)}</button>`).join('')}</div>
     <div class="fds">${EQF.map(([f], i) => `<div class="fd" data-fd="${i}" role="slider" tabindex="0" aria-label="${fName(f)}" aria-orientation="vertical" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="${S.eq[i]}"><output class="n"></output><span class="fr"><i class="fl"></i><i class="kn"></i></span><b>${fName(f)}</b><small>${t('a.band' + i)}</small></div>`).join('')}</div></div>`;
   return `<div class="deck m-${m}"><div class="dk-h">${head}${m === 'off' ? '' : `<button class="cmpb" id="sndHold">${t('a.hold')}</button>`}</div><canvas id="dkC"></canvas><div class="dk-f">${[60, 250, 1000, 4000, 12000].map(f => `<span style="left:${fx(f) * 100}%">${fName(f)}</span>`).join('')}</div></div>
@@ -1187,6 +1187,8 @@ const fName = f => f >= 1000 ? f / 1000 + 'kHz' : f + 'Hz', fx = f => Math.log(f
 function paintFd(d) { const v = S.eq[+d.dataset.fd], y = (12 - v) / 24 * 100; d.querySelector('output').textContent = (v > 0 ? '+' : '') + v; d.setAttribute('aria-valuenow', v); d.querySelector('.kn').style.top = y + '%'; const f = d.querySelector('.fl'); f.style.top = Math.min(50, y) + '%'; f.style.height = Math.abs(50 - y) + '%'; }
 function setFd(d, v) { v = Math.max(-12, Math.min(12, Math.round(v))); const i = +d.dataset.fd; if (S.eq[i] === v) return; S.eq[i] = v; paintFd(d); applyEq(); saveS(); const nm = eqName(); document.querySelectorAll('[data-eqp]').forEach(b => b.classList.toggle('on', b.dataset.eqp === nm)); }
 let deckRun = 0;
+// 音質ごとの色:OTOBAKOsound=金、自分で調整=氷の青、そのまま=灰色
+const DECK = {os: {line: '#fff3d6', grid: '#ffe2a81a'}, eq: {bar: '#4f9dff66', cap: '#bfe0ff', line: '#ffffff', grid: '#ffffff1f'}, off: {bar: '#aeb9c44d', cap: '#dbe1e6', line: '#ffffffa6', grid: '#ffffff17'}};
 function startDeck() {
   document.querySelectorAll('.fd').forEach(d => {
     paintFd(d); const r = d.querySelector('.fr'), at = e => { const b = r.getBoundingClientRect(); setFd(d, 12 - (e.clientY - b.top) / b.height * 24); };
@@ -1194,24 +1196,29 @@ function startDeck() {
     d.onkeydown = e => { const s = {ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1}[e.key]; if (s) { e.preventDefault(); setFd(d, S.eq[+d.dataset.fd] + s); } };
   });
   const h = document.getElementById('sndHold'); if (osHold) { osHold = false; applyEq(); }
-  if (h) { const on = v => { if (osHold === v) return; osHold = v; applyEq(); h.classList.toggle('on', v); h.textContent = t(v ? 'a.holding' : 'a.hold'); }; h.onpointerdown = e => { h.setPointerCapture(e.pointerId); on(true); }; h.onpointerup = h.onpointercancel = h.onblur = () => on(false); h.onkeydown = e => { if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); on(true); } }; h.onkeyup = () => on(false); h.oncontextmenu = e => e.preventDefault(); }
-  const id = ++deckRun, cv = document.getElementById('dkC'), g = cv.getContext('2d'), N = 56, bar = new Float32Array(N), cap = new Float32Array(N); let data = null;
+  if (h) { const on = v => { if (osHold === v) return; osHold = v; applyEq(); h.classList.toggle('on', v); h.closest('.deck').classList.toggle('raw', v); h.textContent = t(v ? 'a.holding' : 'a.hold'); }; h.onpointerdown = e => { h.setPointerCapture(e.pointerId); on(true); }; h.onpointerup = h.onpointercancel = h.onblur = () => on(false); h.onkeydown = e => { if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); on(true); } }; h.onkeyup = () => on(false); h.oncontextmenu = e => e.preventDefault(); }
+  const id = ++deckRun, cv = document.getElementById('dkC'), g = cv.getContext('2d'), N = 56, bar = new Float32Array(N), cap = new Float32Array(N); let data = null, glow = 0;
   const frame = () => {
     if (id !== deckRun) return; if (!cv.isConnected) { osHold && (osHold = false, applyEq()); return; }
     const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     if (ana && !au.paused) { data ||= new Uint8Array(ana.frequencyBinCount); ana.getByteFrequencyData(data); } else data = null;
-    const bw = W / N, hz = ana ? actx.sampleRate / ana.fftSize : 1;
+    const mode = osHold ? 'off' : S.snd, col = DECK[mode], hz = ana ? actx.sampleRate / ana.fftSize : 1, bw = W / N; let low = 0;
     for (let i = 0; i < N; i++) {
       let v = 0; if (data) { const a = Math.max(1, Math.floor(xf(i / N) / hz)), b = Math.max(a + 1, Math.ceil(xf((i + 1) / N) / hz)); for (let j = a; j < b && j < data.length; j++) v = Math.max(v, data[j]); v = Math.pow(v / 255, 1.5); }
-      bar[i] += (v - bar[i]) * (v > bar[i] ? 0.6 : 0.18); cap[i] = Math.max(cap[i] - 0.008, bar[i]);
-      const y = bar[i] * (H - 8); g.fillStyle = '#4f9dff59'; g.fillRect(i * bw + 1, H - y, bw - 2.5, y); if (cap[i] > 0.01) { g.fillStyle = '#bfe0ff'; g.fillRect(i * bw + 1, H - cap[i] * (H - 8) - 2, bw - 2.5, 1.6); }
+      bar[i] += (v - bar[i]) * (v > bar[i] ? 0.6 : 0.18); cap[i] = Math.max(cap[i] - 0.008, bar[i]); if (i < N / 3) low += bar[i] * 3 / N;
     }
-    const Y = db => H / 2 - db / 15 * (H / 2 - 6), mode = osHold ? 'off' : S.snd; g.strokeStyle = '#ffffff1f'; g.lineWidth = 1; for (const d of [-10, 0, 10]) { g.beginPath(); g.moveTo(0, Y(d)); g.lineTo(W, Y(d)); g.stroke(); }
+    glow += (low - glow) * 0.25;
+    if (mode === 'os') { // 曲の低い音に合わせて、奥の明かりがふくらむ。目盛りは粒で光る
+      const r = g.createRadialGradient(W / 2, H * 1.1, 0, W / 2, H * 1.1, W * 0.62); r.addColorStop(0, `rgba(255,178,66,${0.10 + glow * 0.5})`); r.addColorStop(1, 'rgba(255,150,40,0)'); g.fillStyle = r; g.fillRect(0, 0, W, H);
+      const lg = g.createLinearGradient(0, H, 0, 0); lg.addColorStop(0, '#8a5a1a'); lg.addColorStop(0.45, '#e6b450'); lg.addColorStop(1, '#fff0c8'); const st = 6;
+      for (let i = 0; i < N; i++) { const n = Math.round(bar[i] * (H - 6) / st), c = Math.round(cap[i] * (H - 6) / st); g.fillStyle = lg; for (let k = 0; k < n; k++) g.fillRect(i * bw + 1.2, H - (k + 1) * st + 1.6, bw - 2.6, st - 2); if (c > 0) { g.fillStyle = '#fff6dc'; g.fillRect(i * bw + 1.2, H - (c + 1) * st + 1.6, bw - 2.6, st - 3); } }
+    } else for (let i = 0; i < N; i++) { const y = bar[i] * (H - 8); g.fillStyle = col.bar; g.fillRect(i * bw + 1, H - y, bw - 2.5, y); if (cap[i] > 0.01) { g.fillStyle = col.cap; g.fillRect(i * bw + 1, H - cap[i] * (H - 8) - 2, bw - 2.5, 1.6); } }
+    const Y = db => H / 2 - db / 15 * (H / 2 - 6); g.strokeStyle = col.grid; g.lineWidth = 1; for (const d of [-10, 0, 10]) { g.beginPath(); g.moveTo(0, Y(d)); g.lineTo(W, Y(d)); g.stroke(); }
     const path = fn => { g.beginPath(); for (let x = 0; x <= W; x += 3) { const y = Y(fn(xf(x / W))); x ? g.lineTo(x, y) : g.moveTo(x, y); } };
-    if (mode === 'os') { g.beginPath(); for (let x = 0; x <= W; x += 4) { const y = Y(osCurve(S.osLv, xf(x / W), 1)); x ? g.lineTo(x, y) : g.moveTo(x, y); } for (let x = W; x >= 0; x -= 4) g.lineTo(x, Y(osCurve(S.osLv, xf(x / W), 0))); g.closePath(); g.fillStyle = '#6db4ff40'; g.fill(); }
+    if (mode === 'os') { g.beginPath(); for (let x = 0; x <= W; x += 4) { const y = Y(osCurve(S.osLv, xf(x / W), 1)); x ? g.lineTo(x, y) : g.moveTo(x, y); } for (let x = W; x >= 0; x -= 4) g.lineTo(x, Y(osCurve(S.osLv, xf(x / W), 0))); g.closePath(); g.fillStyle = '#e6b4503d'; g.fill(); }
     path(mode === 'os' ? f => osCurve(S.osLv, f, 0.35) : mode === 'eq' ? f => EQF.reduce((a, [f0, ty], i) => a + bandDb(ty, f0, 0.9, S.eq[i], f), 0) : () => 0);
-    g.strokeStyle = '#ffffff'; g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke();
+    g.strokeStyle = col.line; g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke();
     requestAnimationFrame(frame);
   }; frame();
 }

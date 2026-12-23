@@ -618,7 +618,7 @@ function advise(m) {
     if (hi >= 0 && hi < H.length - 1 && m.proc >= 1.7 * 1000 / H[hi + 1].ms) return up(0, `余裕があります。スマホで「切り替えの速さ」を「${H[hi + 1].name}」に上げると速くなります。`);
     return ok('この端末ではいまの設定がいちばん速い状態です。このまま置いておいてください。');
   }
-  if (m.proc < 1.3 * m.disp) return warn(`計算が追いついていません。${hi > 0 ? `スマホで「切り替えの速さ」を「${H[hi - 1].name}」に下げると、かえって速くなります。` : 'スマホの「マス目の細かさ」を下げてください。'}`);
+  if (m.proc < 1.3 * m.disp) return warn(`この端末の処理が追いついていません。${hi > 0 ? `スマホで「切り替えの速さ」を「${H[hi - 1].name}」に下げると、かえって速くなります。` : 'スマホの「マス目の細かさ」を下げてください。'}`);
   if (m.cellPx < 3.9) return warn(`マスが小さく写っています。スマホを近づけるか、${pi > 0 ? `「マス目の細かさ」を「${P[pi - 1].name}」に下げてください。` : '画面の明るさを上げてください。'}`);
   if (m.conf < 0.45) return warn('ぼやけているか、反射しているようです。少し離す・角度を変える・部屋を明るくする、を試してください。');
   if (m.ratio >= 0.5) return ok('順調に読み取れています。');
@@ -635,7 +635,7 @@ function openReceive(opt = {}) {
   const body = el('div', {class: 'obo-b'});
   const back = el('div', {class: 'obo-back'}, el('div', {class: 'obo-card', role: 'dialog', 'aria-modal': 'true'},
     el('div', {class: 'obo-h'}, el('h3', null, '画面のコードで受け取る'),
-      opt.destLabel ? el('span', {class: 'obo-chip', title: '受け取った曲の行先'}, '行先 ', el('b', null, opt.destLabel)) : null,
+      opt.destLabel ? el('span', {class: 'obo-chip', title: '受け取った曲を入れる分類'}, '入れる分類 ', el('b', null, opt.destLabel)) : null,
       el('button', {class: 'ic ghost', 'aria-label': '閉じる', onclick: close}, '✕')), body));
   document.body.append(back);
   const cam = el('div', {class: 'obo-cam'}, video, ov);
@@ -748,7 +748,7 @@ function openReceive(opt = {}) {
       el('div', {class: 'obo-done'}, m ? `${ok.length}曲を受け取りました` : '受け取りに失敗しました'),
       bad.length ? el('p', {class: 'obo-err'}, `壊れていた曲:${bad.join('、')}`) : null,
       el('ul', {class: 'obo-files'}, ...ok.map(f => el('li', null, `${f.name}(${fmtB(f.size)})`))),
-      el('p', {class: 'obo-tip'}, `かかった時間 ${fmtT(secs)}・平均 ${(col.len / 1024 / Math.max(1, secs)).toFixed(1)}KB/秒` + (opt.destLabel ? `・行先「${opt.destLabel}」` : '') + '。スマホの画面をタップして「止める」を押してください。'),
+      el('p', {class: 'obo-tip'}, `かかった時間 ${fmtT(secs)}・平均 ${(col.len / 1024 / Math.max(1, secs)).toFixed(1)}KB/秒` + (opt.destLabel ? `・分類「${opt.destLabel}」に入れました` : '') + '。スマホの画面をタップして「止める」を押してください。'),
       el('button', {class: 'pri', onclick: close}, '閉じる')));
     for (const f of ok) { try { await opt.onFile?.(f); } catch {} }
     opt.onDone?.({files: ok.length, bad});
@@ -763,7 +763,7 @@ function openReceive(opt = {}) {
   function handle(out) {
     busy = false; if (!alive || finished || !out) return;
     st.procN++;
-    if (out.error) { stTxt.textContent = '読み取りでエラー:' + out.error; return; }
+    if (out.error) { stTxt.textContent = '読み取り中にエラーが起きました:' + out.error; return; }
     lastOut = out; drawQuad(out.found ? out.quad : null, out.ok);
     if (out.found) { st.cellPx = out.cellPx; if (out.conf) { st.conf += out.conf; st.confN++; } }
     if (out.ok) {

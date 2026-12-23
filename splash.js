@@ -2,24 +2,24 @@
 // 暗いリンクを、ブレードが一筆で滑る。青(FP)と赤(SP)の2本のエッジが名前の下を通り、傾いて1本になり、α を描いて止まる。
 // 音は出さない(リンクのスピーカーにつながったまま開くことがあるため)。押すかキーでいつでも飛ばせる。
 (function () {
-  // 「OTOBAKO」の字。O はリンクの形(OTOBAKOsound のロゴと同じ仲間)。[左端, 線の道]。全体の幅 354、線の太さ 9
-  const GL = [[4.5, "M18 0H26A18 20 0 0 1 26 40H18A18 20 0 0 1 18 0Z"], [59, "M0 0H38M19 0V44.5"], [106.5, "M18 0H26A18 20 0 0 1 26 40H18A18 20 0 0 1 18 0Z"], [167.5, "M0 0H24A9.5 9.5 0 0 1 24 19H0ZM0 19H26A10.5 10.5 0 0 1 26 40H0Z"], [213, "M0 44.5L17 0H21L38 44.5M6 29H32"], [263, "M0 -4.5V44.5M31 -3.2L4 21L32 43.4"], [305.5, "M18 0H26A18 20 0 0 1 26 40H18A18 20 0 0 1 18 0Z"]], NW = 354;
+  // 「OTOBAKO」の字。O はリンクの形(OTOBAKOsound のロゴと同じ仲間)。[左端, 形]。高さは -4.5〜44.5。build/logo.py で作る
+  const GL = [[0, "M21.5 -4.5H44.5A21.5 21.5 0 0 1 66 17V23A21.5 21.5 0 0 1 44.5 44.5H21.5A21.5 21.5 0 0 1 0 23V17A21.5 21.5 0 0 1 21.5 -4.5ZM23 3.4A12.6 13.4 0 0 0 10.4 16.8V23.2A12.6 13.4 0 0 0 23 36.6H43A12.6 13.4 0 0 0 55.6 23.2V16.8A12.6 13.4 0 0 0 43 3.4Z"], [69.5, "M0 -4.5H50L47.6 3.5H30.2V44.5H19.8V3.5H2.4Z"], [123.0, "M21.5 -4.5H44.5A21.5 21.5 0 0 1 66 17V23A21.5 21.5 0 0 1 44.5 44.5H21.5A21.5 21.5 0 0 1 0 23V17A21.5 21.5 0 0 1 21.5 -4.5ZM23 3.4A12.6 13.4 0 0 0 10.4 16.8V23.2A12.6 13.4 0 0 0 23 36.6H43A12.6 13.4 0 0 0 55.6 23.2V16.8A12.6 13.4 0 0 0 43 3.4Z"], [197.5, "M0 -4.5H38.4A11.9 11.9 0 0 1 43.7 18A13.3 13.3 0 0 1 40.2 44.5H0ZM10.4 3.4V14.8H36.6A5.7 5.7 0 0 0 36.6 3.4ZM10.4 22.7V36.6H37.6A6.95 6.95 0 0 0 37.6 22.7Z"], [254.0, "M0 44.5L23 -4.5H33L56 44.5H44.3L39.9 35H19.3L22.9 27.3H36.3L28 9.4L11.7 44.5Z"], [316.0, "M0 -4.5H10.4V15.6L35.6 -4.5H51L24.6 16.6L53 44.5H38.6L16.6 22.9L10.4 27.9V44.5H0Z"], [370.0, "M21.5 -4.5H44.5A21.5 21.5 0 0 1 66 17V23A21.5 21.5 0 0 1 44.5 44.5H21.5A21.5 21.5 0 0 1 0 23V17A21.5 21.5 0 0 1 21.5 -4.5ZM23 3.4A12.6 13.4 0 0 0 10.4 16.8V23.2A12.6 13.4 0 0 0 23 36.6H43A12.6 13.4 0 0 0 55.6 23.2V16.8A12.6 13.4 0 0 0 43 3.4Z"]], NW = 436.0, VW = 628;
   // 「powered by」の字。OTOBAKOsound の sound と同じ細い丸ゴシック。[幅, 線の道]
   const PB = [[18, "M0 21V6A6 6 0 0 1 6 0H12A6 6 0 0 1 18 6V8A6 6 0 0 1 12 14H0"], [18, "M6 0H12A6 6 0 0 1 18 6V8A6 6 0 0 1 12 14H6A6 6 0 0 1 0 8V6A6 6 0 0 1 6 0Z"], [24, "M0 0V8A6 6 0 0 0 12 8V0M12 8A6 6 0 0 0 24 8V0"], [16, "M0 7H17V6A6 6 0 0 0 11 0H6A6 6 0 0 0 0 6V8A6 6 0 0 0 6 14H15.5"], [8, "M0 14V6A6 6 0 0 1 6 0H9"], [16, "M0 7H17V6A6 6 0 0 0 11 0H6A6 6 0 0 0 0 6V8A6 6 0 0 0 6 14H15.5"], [18, "M18 -8V14H6A6 6 0 0 1 0 8V6A6 6 0 0 1 6 0H18"], [4], [18, "M0 -8V14H12A6 6 0 0 0 18 8V6A6 6 0 0 0 12 0H0"], [18, "M0 0V8A6 6 0 0 0 6 14H18M18 0V15A6 6 0 0 1 12 21H3"]];
   // 「sound」と、下を走るエッジ(OTOBAKOsound のロゴと同じ形)
-  const SD = ["M17 0H4A3.5 3.5 0 0 0 4 7H14A3.5 3.5 0 0 1 14 14H0", PB[1][1], "M0 0V8A6 6 0 0 0 6 14H12A6 6 0 0 0 18 8V0", "M0 14V6A6 6 0 0 1 6 0H12A6 6 0 0 1 18 6V14", PB[6][1]];
-  const EDGE = "M5 52.5C80 47.5 190 47.5 262 49.5C300 50.5 322 46 325 34C329 50 312 56.5 262 55.5C190 54 90 53.5 5 52.5Z";
+  const SD = [[263.1, "M16 .2H4.4A3.7 3.7 0 0 0 4.4 7H12.6A3.7 3.7 0 0 1 12.6 14H.4"], [299.1, "M7 0H12A7 7 0 0 1 12 14H7A7 7 0 0 1 7 0Z"], [337.5, "M0 0V7.2A6.8 6.8 0 0 0 6.8 14H11.2A6.8 6.8 0 0 0 18 7.2V0"], [374.7, "M0 14V6.8A6.8 6.8 0 0 1 6.8 0H11.2A6.8 6.8 0 0 1 18 6.8V14"], [411.9, "M18 -8V14H7A7 7 0 0 1 7 0H18"]], SS = 1.2;
+  const EDGE = "M4 58C130 52.6 292 51.6 401 54.6C427 55.3 448 52 465 40.6C452 57 429 62.2 401 61.2C292 57.6 130 56 4 58Z";
   const DRAW = 1500, HOLD = 380, OUT = 360, CREDIT = 1980;
   const E = document.documentElement, out3 = x => 1 - Math.pow(1 - x, 3), cl = x => Math.max(0, Math.min(1, x));
 
   // 1本の道。横長の画面では名前の右に、縦長では名前の上に α を置く
   function route(tall, x0) {
-    const m = tall ? 1.52 : 1, A = tall ? (x, y) => [55 + (x - 414) * m, -286 + (y + 34) * m] : (x, y) => [x + 98, y];
+    const m = tall ? 1.52 : 1, A = tall ? (x, y) => [55 + (x - 414) * m, -286 + (y + 34) * m] : (x, y) => [x + 154, y];
     const p = [[x0, 176], [x0 * .45, 150], [-70, 134], [110, 132]];
     if (tall) p.push([230, 130], [292, 134], [340, 134], [430, 134], [456, 88], [456, 30], [456, 4], [449, -36], A(664, 117));
-    else p.push([330, 130], [566, 143], [692, 143], [748, 143], [782, 139], A(664, 117));
+    else p.push([360, 130], [622, 143], [748, 143], [804, 143], [838, 139], A(664, 117));
     p.push(A(620, 68), A(540, -30), A(486, -30), A(440, -30), A(411, 6), A(411, 46), A(411, 87), A(438, 117), A(482, 117), A(546, 117), A(602, 38), A(638, -58));
-    return {p, box: tall ? [-14, -312, 474, 146] : [-4, -64, 778, 152], aFrom: A(664, 117)};
+    return {p, box: tall ? [-14, -312, 474, 146] : [-4, -64, 834, 152], aFrom: A(664, 117)};
   }
   // 等間隔の点に直し、曲がり具合(=傾き)と、そこを通る時刻を求める
   function sample(P) {
@@ -44,7 +44,7 @@
     document.body.appendChild(root); const [ice, dim, lk] = root.children, [ca, cb] = lk.children, a = ca.getContext('2d'), b = cb.getContext('2d');
     for (const c of [ca, cb]) { c.width = W * dpr; c.height = H * dpr; }
     const st = z * dpr, unit = g => g.setTransform(st, 0, 0, st, ox * dpr, oy * dpr); unit(a); unit(b); a.lineCap = b.lineCap = 'round'; a.lineJoin = 'round';
-    const glyph = GL.map(d => new Path2D(d[1])), ns = (tall ? 408 : 484) / NW, ny = 104 - 44.5 * ns, D = Math.max(W, H) * 2.6; dim.style.cssText = `width:${D}px;height:${D}px`;
+    const glyph = GL.map(d => new Path2D(d[1])), ns = (tall ? 408 : 540) / NW, ny = 104 - 44.5 * ns, D = Math.max(W, H) * 2.6; dim.style.cssText = `width:${D}px;height:${D}px`;
     const face = b.createLinearGradient(0, -5, 0, 46); face.addColorStop(0, '#ffffff'); face.addColorStop(.62, '#eef7ff'); face.addColorStop(1, '#a9cdec');
     // 前の人たちの滑り跡。照明の当たる所だけ見える
     { const g = document.createElement('canvas'); g.width = W; g.height = H; const c = g.getContext('2d'); let s = 7; const rn = () => (s = s * 16807 % 2147483647) / 2147483647; c.strokeStyle = '#d8ecff'; for (let i = 0; i < 46; i++) { const x = rn() * W, y = rn() * H, R = 60 + rn() * Math.max(W, H) * .5, q = rn() * 6.3; c.globalAlpha = .05 + rn() * .13; c.lineWidth = .6 + rn() * .9; c.beginPath(); c.arc(x, y, R, q, q + .4 + rn() * 1.3); c.stroke(); } ice.appendChild(g); }
@@ -67,36 +67,36 @@
       for (let i = f; i < e; i++) snow(i);
     };
     // 名前は、ブレードが下を通った瞬間に氷の切れ目から立ち上がる
-    const hit = GL.map((_, k) => { let i = 0; while (i < n && !(C.X[i] > (GL[k][0] + 20) * ns)) i++; return C.T[Math.min(n - 1, i)]; });
+    const hit = GL.map((_, k) => { let i = 0; while (i < n && !(C.X[i] > (GL[k][0] + 28) * ns)) i++; return C.T[Math.min(n - 1, i)]; });
     const letters = (g, tm, shine) => GL.forEach(([gx], k) => {
-      const q = (tm - hit[k] * DRAW) / 330; if (q <= 0) return; const e = 1 - Math.pow(1 - cl(q), 4), ink = c => { g.strokeStyle = c; g.stroke(glyph[k]); };
-      g.save(); g.beginPath(); g.rect(-20, -60, 900, 186); g.clip(); g.translate(gx * ns, ny + (1 - e) * 92); g.scale(ns, ns); g.lineWidth = 9.8; g.lineCap = 'butt'; g.lineJoin = 'round'; ink(face);
+      const q = (tm - hit[k] * DRAW) / 330; if (q <= 0) return; const e = 1 - Math.pow(1 - cl(q), 4), ink = c => { g.fillStyle = c; g.fill(glyph[k]); };
+      g.save(); g.beginPath(); g.rect(-20, -60, 900, 186); g.clip(); g.translate(gx * ns, ny + (1 - e) * 92); g.scale(ns, ns); ink(face);
       if (q < 1.6) { g.globalAlpha = 1 - cl(q / 1.6); ink('#7dbcff'); g.globalAlpha = 1; }
-      if (shine > 0 && shine < 1) { const x = -120 + shine * 620 - gx, s = g.createLinearGradient(x, 0, x + 90, 30); s.addColorStop(0, '#5aa8ff00'); s.addColorStop(.5, '#4a9dff'); s.addColorStop(1, '#5aa8ff00'); ink(s); }
+      if (shine > 0 && shine < 1) { const x = -120 + shine * 720 - gx, s = g.createLinearGradient(x, 0, x + 90, 30); s.addColorStop(0, '#5aa8ff00'); s.addColorStop(.5, '#4a9dff'); s.addColorStop(1, '#5aa8ff00'); ink(s); }
       g.restore();
     });
 
     // 締めの一枚:いったん暗転し、刃が真ん中を一直線に切る。切れ目が青と赤に分かれて開き、OTOBAKO が現れ、下をエッジが走って sound が付く
-    const pz = Math.min(W * (tall ? .73 : .5), H * 1.05) / NW, py0 = H * .5 - 9 * pz, sdg = SD.map(d => new Path2D(d)), edg = new Path2D(EDGE), pbg = PB.map(d => d[1] && new Path2D(d[1])), PG = 9, pbw = PB.reduce((v, d) => v + d[0] + PG, -PG), pk = pz * (tall ? .6 : .5);
+    const pz = Math.min(W * (tall ? .73 : .5), H * 1.05) / NW, py0 = H * .5 - 9 * pz, sdg = SD.map(d => new Path2D(d[1])), edg = new Path2D(EDGE), pbg = PB.map(d => d[1] && new Path2D(d[1])), PG = 9, pbw = PB.reduce((v, d) => v + d[0] + PG, -PG), pk = pz * (tall ? .6 : .5);
     const pface = b.createLinearGradient(0, -5, 0, 46); pface.addColorStop(0, '#ffffff'); pface.addColorStop(.6, '#eef7ff'); pface.addColorStop(1, '#a9cdec');
     const px0 = () => b.setTransform(dpr, 0, 0, dpr, 0, 0);
     const credit = pw => {
       px0(); const hx = W * (-.08 + 1.2 * cl((pw - 190) / 230)), o = 1 - Math.pow(1 - cl((pw - 330) / 400), 4), full = 34 * pz, hh = o * full, push = 1 + .035 * cl((pw - 330) / (CREDIT - 330));
       const dk = .8 * cl(pw / 190) * (1 - cl((pw - 340) / 460)); if (dk > 0) { b.fillStyle = `rgba(3,10,21,${dk})`; b.fillRect(0, 0, W, H); }
       if (o > 0) {
-        b.save(); b.beginPath(); b.rect(0, py0 - hh, W, hh * 2); b.clip(); b.translate(W / 2, py0); b.scale(pz * push, pz * push); b.translate(-NW / 2, -20); b.lineWidth = 9.8; b.lineCap = 'butt'; b.lineJoin = 'round';
+        b.save(); b.beginPath(); b.rect(0, py0 - hh, W, hh * 2); b.clip(); b.translate(W / 2, py0); b.scale(pz * push, pz * push); b.translate(-NW / 2, -20);
         const sh = (pw - 1120) / 460; GL.forEach(([gx], k) => {
-          b.save(); b.translate(gx, 0); b.strokeStyle = pface; b.stroke(glyph[k]); const hot = 1 - cl((pw - 380) / 420); if (hot > 0) { b.globalAlpha = hot; b.strokeStyle = '#7dbcff'; b.stroke(glyph[k]); b.globalAlpha = 1; }
-          if (sh > 0 && sh < 1) { const x = -120 + sh * 620 - gx, g = b.createLinearGradient(x, 0, x + 90, 30); g.addColorStop(0, '#5aa8ff00'); g.addColorStop(.5, '#4a9dff'); g.addColorStop(1, '#5aa8ff00'); b.strokeStyle = g; b.stroke(glyph[k]); } b.restore();
+          b.save(); b.translate(gx, 0); b.fillStyle = pface; b.fill(glyph[k]); const hot = 1 - cl((pw - 380) / 420); if (hot > 0) { b.globalAlpha = hot; b.fillStyle = '#7dbcff'; b.fill(glyph[k]); b.globalAlpha = 1; }
+          if (sh > 0 && sh < 1) { const x = -120 + sh * 720 - gx, g = b.createLinearGradient(x, 0, x + 90, 30); g.addColorStop(0, '#5aa8ff00'); g.addColorStop(.5, '#4a9dff'); g.addColorStop(1, '#5aa8ff00'); b.fillStyle = g; b.fill(glyph[k]); } b.restore();
         }); b.restore();
         const la = 1 - cl((pw - 420) / 330); if (la > 0) for (const [sg, c] of [[-1, '90,168,255'], [1, '255,84,112']]) { const g = b.createLinearGradient(0, 0, W, 0); g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(.25, `rgba(${c},${la})`); g.addColorStop(.75, `rgba(${c},${la})`); g.addColorStop(1, `rgba(${c},0)`); b.fillStyle = g; b.fillRect(0, py0 + sg * hh - 1, W, 2); }
       }
       if (pw > 190 && o < .5) { const tr = W * .75, g = b.createLinearGradient(hx - tr, 0, hx, 0), k = 1 - o * 2; g.addColorStop(0, '#5aa8ff00'); g.addColorStop(.6, '#8cc6f7'); g.addColorStop(1, '#ffffff'); b.globalAlpha = k; b.fillStyle = g; b.beginPath(); b.moveTo(hx - tr, py0); b.lineTo(hx, py0 - 2.2); b.lineTo(hx, py0 + 2.2); b.fill(); const R = 46, q = b.createRadialGradient(hx, py0, 0, hx, py0, R); q.addColorStop(0, '#ffffff'); q.addColorStop(.16, '#d6ecffcc'); q.addColorStop(.5, '#6db4ff33'); q.addColorStop(1, '#6db4ff00'); b.fillStyle = q; b.fillRect(hx - R, py0 - R, R * 2, R * 2); b.globalAlpha = 1; }
       if (pw > 640) { // エッジと sound
-        const e = cl((pw - 640) / 380), v = e < .5 ? 2 * e * e : 1 - 2 * (1 - e) * (1 - e), X = v * 330, zs = NW / 302; b.save(); b.translate(W / 2, py0); b.scale(pz * push, pz * push); b.translate(-NW / 2 - 1.5 * zs, -20 + 44.5 - 37.5 * zs); b.scale(zs, zs);
-        b.save(); b.beginPath(); b.rect(0, 25, X, 40); b.clip(); b.fillStyle = '#5aa8ff'; b.fill(edg); b.restore();
-        if (e < 1) { const y = 51.5 - (X > 300 ? (X - 300) * .3 : 0), R = 24, q = b.createRadialGradient(X, y, 0, X, y, R); q.addColorStop(0, '#ffffff'); q.addColorStop(.16, '#d6ecffcc'); q.addColorStop(.5, '#6db4ff33'); q.addColorStop(1, '#6db4ff00'); b.fillStyle = q; b.fillRect(X - R, y - R, R * 2, R * 2); }
-        b.lineWidth = 3.6; b.lineCap = b.lineJoin = 'round'; b.strokeStyle = '#ffffff'; sdg.forEach((d, k) => { const o3 = out3(cl((pw - 880 - k * 45) / 300)); if (o3 <= 0) return; b.save(); b.globalAlpha = o3; b.translate(186 + k * 29, 65 - (1 - o3) * 9); b.stroke(d); b.restore(); }); b.restore();
+        const e = cl((pw - 640) / 380), v = e < .5 ? 2 * e * e : 1 - 2 * (1 - e) * (1 - e), X = v * (NW + 34); b.save(); b.translate(W / 2, py0); b.scale(pz * push, pz * push); b.translate(-NW / 2, -20);
+        b.save(); b.beginPath(); b.rect(0, 36, X, 34); b.clip(); b.fillStyle = '#e6b450'; b.fill(edg); b.restore();
+        if (e < 1) { const y = 57 - (X > NW - 10 ? (X - NW + 10) * .4 : 0), R = 30, q = b.createRadialGradient(X, y, 0, X, y, R); q.addColorStop(0, '#ffffff'); q.addColorStop(.16, '#ffe9bbcc'); q.addColorStop(.5, '#e6b45044'); q.addColorStop(1, '#e6b45000'); b.fillStyle = q; b.fillRect(X - R, y - R, R * 2, R * 2); }
+        b.lineWidth = 3.6; b.lineCap = b.lineJoin = 'round'; b.strokeStyle = '#ffffff'; sdg.forEach((d, k) => { const o3 = out3(cl((pw - 880 - k * 45) / 300)); if (o3 <= 0) return; b.save(); b.globalAlpha = o3; b.translate(SD[k][0], 74 - (1 - o3) * 9); b.scale(SS, SS); b.stroke(d); b.restore(); }); b.restore();
       }
       if (pw > 560) { // powered by:左から1字ずつ、にじむように
         b.save(); b.translate(W / 2, py0 - 30 * pz * push); b.scale(pk * push, pk * push); b.lineWidth = 3.1; b.lineCap = b.lineJoin = 'round'; b.strokeStyle = '#bfe0ff'; let x = -pbw / 2;
@@ -112,7 +112,7 @@
       // 場内の照明がつき、名前は画面左上のいつもの場所へ収まる
       const br = document.querySelector('#brand .wm'), q = br && br.getBoundingClientRect();
       if (q && q.width > 8 && !tall && !calm) { const k = q.width / (bw * z), cx = ox + (box[0] + bw / 2) * z, cy = oy + 44 * z; if (phase === 2) { // 英字だけを、ロゴの英字の位置へ
-          const nw = q.width * NW / 572, tx = q.left + q.width * 3 / 572 + nw / 2 - W / 2, ty = q.top + q.height * 100 / 142 - py0; lk.style.transformOrigin = `${W / 2}px ${py0}px`; lk.style.transform = `translate(${tx}px,${ty}px) scale(${nw / (NW * pz * 1.035)})`; } else {
+          const nw = q.width * NW / VW, tx = q.left + q.width * 3 / VW + nw / 2 - W / 2, ty = q.top + q.height * 106 / 136 - py0; lk.style.transformOrigin = `${W / 2}px ${py0}px`; lk.style.transform = `translate(${tx}px,${ty}px) scale(${nw / (NW * pz * 1.035)})`; } else {
         lk.style.transformOrigin = `${cx}px ${cy}px`; lk.style.transform = `translate(${q.left + q.width / 2 - cx}px,${q.top + q.height / 2 - cy}px) scale(${k})`; } } else { root.classList.add('near'); lk.style.transform = 'scale(1.06)'; }
       setTimeout(finish, OUT + 40);
     };
