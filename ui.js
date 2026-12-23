@@ -250,7 +250,7 @@ function uiTime() {
   const prog = live && end > s0 ? Math.max(0, Math.min(1, (cur - s0) / (end - s0))) : 0;
   const b = $('bdP'); b.classList.toggle('jump', Math.abs(prog - lastP) > 0.03); lastP = prog;
   b.style.strokeDasharray = `${prog * 1000} 1000`; b.style.opacity = prog > 0.001 ? 1 : 0;
-  if (!seeking) { $('tCur').textContent = fmt(cur); if (au.duration) { $('seek').value = cur / au.duration * 1000; fill($('seek')); } }
+  if (!seeking) { $('tCur').textContent = fmt(cur); if (au.duration) { $('seek').value = cur / au.duration * 1000; fill($('seek')); drawWv(); } }
   $('tDur').textContent = fmt(au.duration || byId(nowTid())?.dur || byId(resolve(curP()?.ids[0] || '', curPl))?.dur || 0);
   const r = $('nRest'); if (!r) return;
   if (gapT) { r.textContent = Math.max(0, Math.ceil((gapEnd - Date.now()) / 1000)); $('nRestL').textContent = t('a.secTo'); }
@@ -258,6 +258,22 @@ function uiTime() {
   else { const p = curP(); r.textContent = p?.ids.length ? fmt(entryDur(p.ids[firstIdx(p)], p.id)) : ''; $('nRestL').textContent = t('a.length'); }
 }
 setInterval(() => { if (gapT) uiTime(); }, 250);
+/* 曲の波形。流し終えた所は明るく、流さない所(無音カット・曲切りの先)はごく薄く描く */
+let wvV = null, wvId = null, wvAt = 0, wvKey = '';
+window.uiWave = () => { const id = nowTid(), v = waveOf(id); if (id === wvId && !!v === !!wvV) return; wvId = id; wvV = v; wvKey = ''; $('wvB').classList.toggle('has', !!v); if (v) { wvAt = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : performance.now(); (function grow() { drawWv(); if (performance.now() - wvAt < 460) requestAnimationFrame(grow); })(); } };
+function drawWv() {
+  if (!wvV) return; const cv = $('wv'), W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  const dpr = devicePixelRatio || 1, tr = byId(wvId), full = au.duration || tr?.dur || 0, at = $('seek').value / 1000 * W, a0 = full ? trS(tr) / full * W : 0, a1 = full && nowTid() === wvId ? curEndAt() / full * W : W, k = Math.min(1, (performance.now() - wvAt) / 420), key = [W, H, dpr, Math.round(at * dpr), a0 | 0, a1 | 0, k].join();
+  if (key === wvKey) return; wvKey = key; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'), P = W < 260 ? 3 : 4, n = Math.floor(W / P), m = H / 2; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.lineWidth = P / 2; g.lineCap = 'round';
+  const L = [new Path2D(), new Path2D(), new Path2D()];
+  for (let i = 0; i < n; i++) {
+    const x = i * P + P / 2, p = Math.floor(i / n * WVN), q = Math.max(p + 1, Math.floor((i + 1) / n * WVN)); let v = 0; for (let j = p; j < q; j++) v = Math.max(v, wvV[j]);
+    const e = Math.max(0, Math.min(1, k * 1.9 - i / n * 0.9)), h = Math.max(0.6, v * (m - 1.5) * (1 - Math.pow(1 - e, 3))), l = L[x < a0 || x > a1 ? 2 : x <= at ? 0 : 1]; l.moveTo(x, m - h); l.lineTo(x, m + h);
+  }
+  g.strokeStyle = '#ffffff59'; g.stroke(L[1]); g.strokeStyle = '#ffffff21'; g.stroke(L[2]); g.strokeStyle = '#fff'; g.stroke(L[0]);
+}
+new ResizeObserver(() => { wvKey = ''; drawWv(); }).observe($('wv'));
 function curEndAt() { // 今の曲がどこで終わるか(秒)
   const tr = byId(nowTid()); if (!tr) return au.duration || 0;
   const full = au.duration || tr.dur || 0; let end = full - trE(tr);
@@ -278,7 +294,7 @@ $('bPrev').onclick = () => withConfirm($('bPrev'), goPrev);
 $('bStop').onclick = () => { emergencyStop(); renderStage(); };
 $('bAgain').onclick = () => withConfirm($('bAgain'), goAgain); $('bBack10').onclick = back10;
 au.addEventListener('emptied', () => setPP());
-$('seek').oninput = () => { seeking = true; fill($('seek')); $('tCur').textContent = fmt($('seek').value / 1000 * (au.duration || 0)); };
+$('seek').oninput = () => { seeking = true; fill($('seek')); drawWv(); $('tCur').textContent = fmt($('seek').value / 1000 * (au.duration || 0)); };
 $('seek').onchange = () => { seeking = false; seekTo($('seek').value / 1000 * (au.duration || 0)); };
 $('vol').oninput = () => setVol(+$('vol').value);
 function uiVol() { $('vol').value = volume; fill($('vol')); }
@@ -1248,7 +1264,7 @@ function onSetClick(e) {
   if (d.key) { keyCap = d.key; b.blur(); return renderSetBody(); }
   if (d.eqp) { S.eq = EQ_PRESETS[d.eqp].slice(); saveS(); applyEq(); return renderSetBody(); }
   if (d.clk) { S.clk = d.clk; S.clock = d.clk !== 'none'; saveS(); placeClock(); return renderSetBody(); }
-  if (d.snd) return setSnd(d.snd); if (d.lv) { S.osLv = d.lv; saveS(); applyEq(); return renderSetBody(); }
+  if (d.snd) return setSnd(d.snd); if (d.osm) return setOsMd(d.osm); if (d.lv) { S.osLv = d.lv; deckAt = performance.now(); saveS(); applyEq(); return renderSetBody(); }
   const a = d.act; if (!a) return;
   if (a === 'keysReset') { S.keys = {...KEY_DEF}; saveS(); renderSetBody(); }
   if (a === 'tut') { setL.close(); openTut(0); } if (a === 'scan') scanSilence(true); if (a === 'ffPrep') ffPrepare(); if (a === 'convAll') convert(tracks.filter(needsConv).map(x => x.id));
@@ -1282,27 +1298,31 @@ function drawJoin() {
 }
 
 /* ========== 音質 ========== */
-const uiSnd = () => { $('bSnd').className = 'm-' + S.snd; $('bSnd').innerHTML = S.snd === 'os' ? osLogo() : `${ic('eq')}<span>${t(S.snd === 'eq' ? 'a.sndEqS' : 'cat.sound')}</span>`; };
+const uiSnd = () => { $('bSnd').className = 'm-' + S.snd; $('bSnd').title = t('a.sndT') + (S.snd === 'os' ? ': ' + OS_NAME[S.osMd] : ''); $('bSnd').innerHTML = S.snd === 'os' ? osLogo() : `${ic('eq')}<span>${t(S.snd === 'eq' ? 'a.sndEqS' : 'cat.sound')}</span>`; };
 $('bSnd').onclick = () => openSettings('sound');
 let sndIn = false; // OTOBAKOsound に替えた瞬間だけ、ロゴの線が走る
 function setSnd(m) { sndIn = m === 'os' && S.snd !== 'os'; S.snd = m; S.eqOn = m === 'eq'; saveS(); applyEq(); uiSnd(); renderSetBody(); sndIn = false; logOp(t('a.sndT') + ': ' + (m === 'os' ? 'OTOBAKOsound' : t(m === 'eq' ? 'a.sndEq' : 'a.sndOff'))); }
 const eqName = () => Object.keys(EQ_PRESETS).find(p => EQ_PRESETS[p].every((v, i) => v === S.eq[i]));
+const osMini = m => { let d = ''; for (let i = 0; i <= 40; i++) { const f = 32 * Math.pow(500, i / 40), y = 12 - Math.max(-9, Math.min(9, osCurve(m, 'mid', f))) * 1.15; d += (i ? 'L' : 'M') + (i * 1.6).toFixed(1) + ' ' + y.toFixed(1); } return `<svg class="omc" viewBox="0 0 64 24" aria-hidden="true"><path d="M0 12H64"/><path d="${d}"/></svg>`; }; // そのモードの音色の形
+function setOsMd(m) { if (S.osMd === m) return; S.osMd = m; deckAt = performance.now(); saveS(); applyEq(); document.querySelectorAll('[data-osm]').forEach(b => { const on = b.dataset.osm === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); const n = document.getElementById('osNote'); if (n) n.textContent = osNote(); uiSnd(); logOp('OTOBAKOsound: ' + OS_NAME[m]); }
+const osNote = () => t('a.osm.' + S.osMd + 'D') + (S.osMd === 'rink' ? (L === 'en' || L === 'ko' ? ' ' : '') + t('a.osNote') : '');
 function soundHtml() {
   const m = S.snd, mode = (k, a, b) => `<button data-snd="${k}" class="md k-${k}${m === k ? ' on' : ''}" aria-pressed="${m === k}"><span class="mt">${a}</span><small>${b}</small></button>`, nm = eqName();
   const head = m === 'os' ? osLogo('big' + (sndIn ? ' in' : '')) : `<b class="dt">${t(m === 'eq' ? 'a.sndEq' : 'a.sndOff')}</b>`;
+  const oms = m === 'os' ? `<div class="oms" role="group">${OS_MODES.map(k => `<button data-osm="${k}" class="${S.osMd === k ? 'on' : ''}" aria-pressed="${S.osMd === k}">${osMini(k)}<b>${OS_NAME[k]}</b><small>${t('a.osm.' + k)}</small></button>`).join('')}</div>` : '';
   let p = '';
-  if (m === 'os') p = `<div class="osp"><div class="osl"><div><b>${t('a.osLv')}</b><span class="set-d">${t('a.osLvD')}</span></div><span class="seg">${['lo', 'mid', 'hi'].map(l => `<button data-lv="${l}" class="${S.osLv === l ? 'on' : ''}">${t('a.osLv.' + l)}</button>`).join('')}</span></div></div>`;
+  if (m === 'os') p = `<div class="osp"><p id="osNote" aria-live="polite">${osNote()}</p><div class="osl"><b>${t('a.osLv')}</b><span class="seg">${['lo', 'mid', 'hi'].map(l => `<button data-lv="${l}" class="${S.osLv === l ? 'on' : ''}">${t('a.osLv.' + l)}</button>`).join('')}</span></div></div>`;
   if (m === 'eq') p = `<div class="eqp"><div class="chs wrapc">${Object.keys(EQ_PRESETS).map(k => `<button data-eqp="${k}" class="${nm === k ? 'on' : ''}">${t('eqp.' + k)}</button>`).join('')}</div>
     <div class="fds">${EQF.map(([f], i) => `<div class="fd" data-fd="${i}" role="slider" tabindex="0" aria-label="${fName(f)}" aria-orientation="vertical" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="${S.eq[i]}"><output class="n"></output><span class="fr"><i class="fl"></i><i class="kn"></i></span><b>${fName(f)}</b><small>${t('a.band' + i)}</small></div>`).join('')}</div></div>`;
-  return `<div class="deck m-${m}"><div class="dk-h">${head}${m === 'off' ? '' : `<button class="cmpb" id="sndHold">${t('a.hold')}</button>`}</div><canvas id="dkC"></canvas><div class="dk-f">${[60, 250, 1000, 4000, 12000].map(f => `<span style="left:${fx(f) * 100}%">${fName(f)}</span>`).join('')}</div></div>
-    <div class="mds">${mode('os', osLogo(), t('a.sndOsD'))}${mode('eq', t('a.sndEq'), t('a.sndEqD'))}${mode('off', t('a.sndOff'), t('a.sndOffD'))}</div>${p}<p class="set-d">${t(m === 'os' ? 'a.osNote' : 'a.sndTip')}</p>`;
+  return `<div class="mds">${mode('os', osLogo(), t('a.sndOsD'))}${mode('eq', t('a.sndEq'), t('a.sndEqD'))}${mode('off', t('a.sndOff'), t('a.sndOffD'))}</div>
+    <div class="deck m-${m}"><div class="dk-h">${head}${m === 'off' ? '' : `<button class="cmpb" id="sndHold">${t('a.hold')}</button>`}</div><canvas id="dkC"></canvas><div class="dk-f">${[60, 250, 1000, 4000, 12000].map(f => `<span style="left:${fx(f) * 100}%">${fName(f)}</span>`).join('')}</div>${oms}</div>${p}<p class="set-d">${t('a.sndTip')}</p>`;
 }
 const fName = f => f >= 1000 ? f / 1000 + 'kHz' : f + 'Hz', fx = f => Math.log(f / 40) / Math.log(16000 / 40), xf = x => 40 * Math.pow(400, x);
 function paintFd(d) { const v = S.eq[+d.dataset.fd], y = (12 - v) / 24 * 100; d.querySelector('output').textContent = (v > 0 ? '+' : '') + v; d.setAttribute('aria-valuenow', v); d.querySelector('.kn').style.top = y + '%'; const f = d.querySelector('.fl'); f.style.top = Math.min(50, y) + '%'; f.style.height = Math.abs(50 - y) + '%'; }
 function setFd(d, v) { v = Math.max(-12, Math.min(12, Math.round(v))); const i = +d.dataset.fd; if (S.eq[i] === v) return; S.eq[i] = v; paintFd(d); applyEq(); saveS(); const nm = eqName(); document.querySelectorAll('[data-eqp]').forEach(b => b.classList.toggle('on', b.dataset.eqp === nm)); }
-let deckRun = 0;
-// 音質ごとの色:OTOBAKOsound=金、自分で調整=氷の青、そのまま=灰色
-const DECK = {os: {line: '#fff3d6', grid: '#ffe2a81a'}, eq: {bar: '#4f9dff66', cap: '#bfe0ff', line: '#ffffff', grid: '#ffffff1f'}, off: {bar: '#aeb9c44d', cap: '#dbe1e6', line: '#ffffffa6', grid: '#ffffff17'}};
+let deckRun = 0, deckAt = -1e9;
+// 音質ごとの色 [奥, 中, 先, 線]:OTOBAKOsound=金、自分で調整=氷の青、そのまま=灰色
+const DECK = {os: ['#6b4312', '#e0a940', '#fff1cf', '#ffe9b8'], eq: ['#123c70', '#4f9dff', '#e4f2ff', '#cfe6ff'], off: ['#46525d', '#97a5b1', '#eef2f5', '#dbe1e6']};
 function startDeck() {
   document.querySelectorAll('.fd').forEach(d => {
     paintFd(d); const r = d.querySelector('.fr'), at = e => { const b = r.getBoundingClientRect(); setFd(d, 12 - (e.clientY - b.top) / b.height * 24); };
@@ -1311,30 +1331,43 @@ function startDeck() {
   });
   const h = document.getElementById('sndHold'); if (osHold) { osHold = false; applyEq(); }
   if (h) { const on = v => { if (osHold === v) return; osHold = v; applyEq(); h.classList.toggle('on', v); h.closest('.deck').classList.toggle('raw', v); h.textContent = t(v ? 'a.holding' : 'a.hold'); }; h.onpointerdown = e => { h.setPointerCapture(e.pointerId); on(true); }; h.onpointerup = h.onpointercancel = h.onblur = () => on(false); h.onkeydown = e => { if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); on(true); } }; h.onkeyup = () => on(false); h.oncontextmenu = e => e.preventDefault(); }
-  const id = ++deckRun, cv = document.getElementById('dkC'), g = cv.getContext('2d'), N = 56, bar = new Float32Array(N), cap = new Float32Array(N); let data = null, glow = 0;
-  const frame = () => {
+  // 氷の上に立つ音と、その映り込み。細い線を並べて大きさを、輪郭の線で形を見せる
+  const id = ++deckRun, cv = document.getElementById('dkC'), g = cv.getContext('2d'), M = 112, v = new Float32Array(M), hold = new Float32Array(M), tone = new Float32Array(M); let data = null, last = 0, glow = 0, ca = 1, first = true;
+  const curveOf = f => S.snd === 'os' ? osCurve(S.osMd, S.osLv, f) : S.snd === 'eq' ? EQF.reduce((a, [f0, ty], i) => a + bandDb(ty, f0, 0.9, S.eq[i], f), 0) : 0; let tKey = '', want = new Float32Array(M);
+  const smooth = (P, y) => { P.moveTo(0, y(0)); for (let i = 0; i < M - 1; i++) { const W = cv.clientWidth, x = i / (M - 1) * W, x2 = (i + 1) / (M - 1) * W; P.quadraticCurveTo(x, y(i), (x + x2) / 2, (y(i) + y(i + 1)) / 2); } P.lineTo(cv.clientWidth, y(M - 1)); return P; };
+  const frame = now => {
     if (id !== deckRun) return; if (!cv.isConnected) { osHold && (osHold = false, applyEq()); return; }
-    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now;
+    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    if (ana && !au.paused) { data ||= new Uint8Array(ana.frequencyBinCount); ana.getByteFrequencyData(data); } else data = null;
-    const mode = osHold ? 'off' : S.snd, col = DECK[mode], hz = ana ? actx.sampleRate / ana.fftSize : 1, bw = W / N; let low = 0;
-    for (let i = 0; i < N; i++) {
-      let v = 0; if (data) { const a = Math.max(1, Math.floor(xf(i / N) / hz)), b = Math.max(a + 1, Math.ceil(xf((i + 1) / N) / hz)); for (let j = a; j < b && j < data.length; j++) v = Math.max(v, data[j]); v = Math.pow(v / 255, 1.5); }
-      bar[i] += (v - bar[i]) * (v > bar[i] ? 0.6 : 0.18); cap[i] = Math.max(cap[i] - 0.008, bar[i]); if (i < N / 3) low += bar[i] * 3 / N;
+    const live = !!ana && !au.paused, mode = osHold ? 'off' : S.snd, col = DECK[mode], hz = ana ? actx.sampleRate / ana.fftSize : 1, B = Math.round(H * 0.76), up = 1 - Math.exp(-dt / 0.03), dn = 1 - Math.exp(-dt / 0.2), hd = 1 - Math.exp(-dt / 1.1); let low = 0;
+    if (live) { data ||= new Float32Array(ana.frequencyBinCount); ana.getFloatFrequencyData(data); }
+    const raw = new Float32Array(M);
+    if (live) for (let i = 0; i < M; i++) { // 高い音ほど小さくなる分を足し、耳で聞いた印象に近づける
+      const f = xf(i / (M - 1)), a = xf((i - 0.5) / (M - 1)) / hz, b = xf((i + 0.5) / (M - 1)) / hz; let d;
+      if (b - a < 1.5) { const j = Math.floor(f / hz), k = f / hz - j; d = data[j] * (1 - k) + data[j + 1] * k; } else { d = -200; for (let j = Math.floor(a); j <= b && j < data.length; j++) if (data[j] > d) d = data[j]; }
+      raw[i] = Math.max(0, Math.min(1, (d + 3.4 * Math.log2(f / 1000) + 82) / 60)) || 0;
     }
-    glow += (low - glow) * 0.25;
-    if (mode === 'os') { // 曲の低い音に合わせて、奥の明かりがふくらむ。目盛りは粒で光る
-      const r = g.createRadialGradient(W / 2, H * 1.1, 0, W / 2, H * 1.1, W * 0.62); r.addColorStop(0, `rgba(255,178,66,${0.10 + glow * 0.5})`); r.addColorStop(1, 'rgba(255,150,40,0)'); g.fillStyle = r; g.fillRect(0, 0, W, H);
-      const lg = g.createLinearGradient(0, H, 0, 0); lg.addColorStop(0, '#8a5a1a'); lg.addColorStop(0.45, '#e6b450'); lg.addColorStop(1, '#fff0c8'); const st = 6;
-      for (let i = 0; i < N; i++) { const n = Math.round(bar[i] * (H - 6) / st), c = Math.round(cap[i] * (H - 6) / st); g.fillStyle = lg; for (let k = 0; k < n; k++) g.fillRect(i * bw + 1.2, H - (k + 1) * st + 1.6, bw - 2.6, st - 2); if (c > 0) { g.fillStyle = '#fff6dc'; g.fillRect(i * bw + 1.2, H - (c + 1) * st + 1.6, bw - 2.6, st - 3); } }
-    } else for (let i = 0; i < N; i++) { const y = bar[i] * (H - 8); g.fillStyle = col.bar; g.fillRect(i * bw + 1, H - y, bw - 2.5, y); if (cap[i] > 0.01) { g.fillStyle = col.cap; g.fillRect(i * bw + 1, H - cap[i] * (H - 8) - 2, bw - 2.5, 1.6); } }
-    const Y = db => H / 2 - db / 15 * (H / 2 - 6); g.strokeStyle = col.grid; g.lineWidth = 1; for (const d of [-10, 0, 10]) { g.beginPath(); g.moveTo(0, Y(d)); g.lineTo(W, Y(d)); g.stroke(); }
-    const path = fn => { g.beginPath(); for (let x = 0; x <= W; x += 3) { const y = Y(fn(xf(x / W))); x ? g.lineTo(x, y) : g.moveTo(x, y); } };
-    if (mode === 'os') { g.beginPath(); for (let x = 0; x <= W; x += 4) { const y = Y(osCurve(S.osLv, xf(x / W), 1)); x ? g.lineTo(x, y) : g.moveTo(x, y); } for (let x = W; x >= 0; x -= 4) g.lineTo(x, Y(osCurve(S.osLv, xf(x / W), 0))); g.closePath(); g.fillStyle = '#e6b4503d'; g.fill(); }
-    path(mode === 'os' ? f => osCurve(S.osLv, f, 0.35) : mode === 'eq' ? f => EQF.reduce((a, [f0, ty], i) => a + bandDb(ty, f0, 0.9, S.eq[i], f), 0) : () => 0);
-    g.strokeStyle = col.line; g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke();
+    for (let i = 0; i < M; i++) { const r = (raw[Math.max(0, i - 1)] + 2 * raw[i] + raw[Math.min(M - 1, i + 1)]) / 4, x = Math.pow(r, 1.55); v[i] += (x - v[i]) * (x > v[i] ? up : dn); hold[i] = Math.max(hold[i] + (v[i] - hold[i]) * hd, v[i]); if (i < M * 0.3) low += v[i] / (M * 0.3); }
+    glow += (low - glow) * (1 - Math.exp(-dt / 0.06)); const top = B - 10, y = i => B - v[i] * top;
+    const rs = W * 0.55, r = g.createRadialGradient(0, 0, 0, 0, 0, rs); r.addColorStop(0, col[1] + (Math.round(26 + glow * 96).toString(16).padStart(2, '0'))); r.addColorStop(1, col[1] + '00'); g.fillStyle = r; g.save(); g.translate(W / 2, B); g.scale(1, B / rs); g.fillRect(-W / 2, -rs, W, rs * 2); g.restore();
+    const lg = g.createLinearGradient(0, B, 0, 8); lg.addColorStop(0, col[0]); lg.addColorStop(0.35, col[1]); lg.addColorStop(1, col[2]);
+    const A = new Path2D(), R = new Path2D(), n = Math.floor(W / 4), off = (W - (n - 1) * 4) / 2; let any = false;
+    for (let j = 0; j < n; j++) { const x = off + j * 4, q = x / W * (M - 1), k = Math.min(M - 2, Math.floor(q)), h = (v[k] + (v[k + 1] - v[k]) * (q - k)) * top; if (h < 1) continue; any = true; A.moveTo(x, B - 1); A.lineTo(x, B - h); R.moveTo(x, B + 3); R.lineTo(x, B + 3 + h * 0.3); }
+    if (any) {
+      g.lineWidth = 1.7; g.strokeStyle = lg; g.stroke(A);
+      const rg = g.createLinearGradient(0, B, 0, H); rg.addColorStop(0, col[1] + '6b'); rg.addColorStop(1, col[1] + '00'); g.strokeStyle = rg; g.stroke(R);
+      g.lineJoin = 'round'; g.strokeStyle = col[3] + '3d'; g.lineWidth = 1; g.stroke(smooth(new Path2D(), i => B - hold[i] * top - 2));
+      const P = smooth(new Path2D(), y); g.strokeStyle = col[1] + '33'; g.lineWidth = 7; g.stroke(P); g.strokeStyle = col[2]; g.lineWidth = 1.6; g.stroke(P);
+    }
+    const bl = g.createLinearGradient(0, 0, W, 0); bl.addColorStop(0, col[1] + '00'); bl.addColorStop(0.5, col[2] + 'cc'); bl.addColorStop(1, col[1] + '00'); g.fillStyle = bl; g.fillRect(0, B, W, 1.2);
+    // 音色の形。OTOBAKOsound では、止まっている間と、モードを替えた直後だけ見せる
+    const ck = S.snd + S.osMd + S.osLv + S.eq; if (ck !== tKey) { tKey = ck; for (let i = 0; i < M; i++) want[i] = curveOf(xf(i / (M - 1))); }
+    const ease = first ? 1 : 1 - Math.exp(-dt / 0.09); for (let i = 0; i < M; i++) tone[i] += (want[i] - tone[i]) * ease; first = false;
+    const cw = mode === 'off' ? 0 : mode === 'eq' ? 1 : !live || now - deckAt < 1700 ? 1 : 0; ca += (cw - ca) * (1 - Math.exp(-dt / 0.16));
+    if (ca > 0.02) { const m = B * 0.52, rg = mode === 'eq' ? 15 : 11; g.globalAlpha = ca; g.fillStyle = col[3] + '2e'; g.fillRect(0, m, W, 1); const P = smooth(new Path2D(), i => m - m * 0.92 * Math.tanh(tone[i] / rg)); g.strokeStyle = '#00000059'; g.lineWidth = 6; g.stroke(P); g.strokeStyle = mode === 'eq' ? '#fff' : col[2]; g.lineWidth = 2.4; g.stroke(P); g.globalAlpha = 1; }
     requestAnimationFrame(frame);
-  }; frame();
+  }; requestAnimationFrame(frame);
 }
 
 /* ========== 診断 ========== */

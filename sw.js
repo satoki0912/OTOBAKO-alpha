@@ -1,7 +1,7 @@
 // おとばこα:オフライン用
 // 版を上げるときは、この VERSION と core.js の VERSION、index.html の oba-ver、i18n.js の OBA_I18N_VER を同じ値にする
 // 同じ住所にある「おとばこ」は、更新のときに自分のもの以外のキャッシュを消す。巻き込まれないよう、αの本体は Cache ではなく IndexedDB に置く
-const VERSION = '1.0.6';
+const VERSION = '1.0.7';
 const DB = 'otobaco-alpha-shell', ST = 'f';
 const FILES = ['index.html', 'style.css', 'splash.js', 'sound.js', 'core.js', 'ui.js', 'i18n.js', 'manifest.webmanifest', 'icon-note-192.png', 'icon-note-512.png', 'icon-note-mask.png', 'apple-touch-icon.png', 'font-regular.woff2', 'font-bold.woff2', 'qr.js', 'optical.js', 'code.html'];
 const CHECK = ['index.html', 'core.js', 'i18n.js']; // 中に同じ版の番号が書いてあるか確かめるファイル

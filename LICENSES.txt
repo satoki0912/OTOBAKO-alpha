@@ -1,5 +1,8 @@
 おとばこα に含まれている部品のライセンス
 
+[Michroma フォント] style.css 内のモード名の文字(英大文字だけを残しています)。SIL Open Font License 1.1(条文は下と同じ)
+Copyright 2011 The Michroma Project Authors (https://github.com/googlefonts/Michroma-font)
+
 [LINE Seed JP フォント] font-regular.woff2 / font-bold.woff2 / style.css 内の数字
 必要な文字だけを残し、数字の幅をそろえるなどの変更をしています。SIL Open Font License 1.1
 

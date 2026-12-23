@@ -1,7 +1,7 @@
 // おとばこα 中核(データ・再生・取り込み・バックアップ・変換)。画面は ui.js
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.6';
+const VERSION = '1.0.7';
 
 /* ========== 設定 ==========
    項目の名前は「おとばこ」と同じ。バックアップをどちらの版でも読めるように、αで使わない項目(skin など)も消さずに持っておく */
@@ -10,7 +10,7 @@ const DEF = {
   trackVol: false, silence: true, convQ: 'hi', smartSort: true, sortDir: 'asc',
   yomiOn: false, catView: 'list', catIcon: 'm', cdOn: false, cdSec: 5,
   pracLock: true, pracConfirm: true, bkAuto: true, bkRemind: 14, updMode: 'ask',
-  eqOn: true, eq: [0, 0, 0, 0, 0], snd: null, osLv: 'mid', // snd: os=OTOBAKOsound / eq=自分で調整 / off=そのまま
+  eqOn: true, eq: [0, 0, 0, 0, 0], snd: null, osMd: 'pure', osLv: 'mid', // snd: os=OTOBAKOsound / eq=自分で調整 / off=そのまま
   splash: true, wake: true, nextBig: true, speak: false, clock: true, clk: null, // clk: digi=デジタル / rect=角丸のアナログ / round=丸い掛け時計 / none=なし
   marquee: true,
   mode: 'auto', fs: 'm', den: 'normal', rowTime: 'clock',
@@ -30,7 +30,7 @@ S.keys = {...KEY_DEF, ...(S.keys || {})};
 if (!Array.isArray(S.eq) || S.eq.length !== 5) S.eq = [0, 0, 0, 0, 0];
 // 音質の初期設定は OTOBAKOsound。以前の「そのまま」は自動で入った値なので、一度だけ切り替える(自分で調整した音は残す)
 if (!S.sndV) { if (S.snd !== 'eq' || !S.eq.some(Boolean)) { S.snd = 'os'; S.eqOn = false; } S.sndV = 1; }
-if (!['os', 'eq', 'off'].includes(S.snd)) S.snd = 'os';
+if (!['os', 'eq', 'off'].includes(S.snd)) S.snd = 'os'; if (!OS_MODES.includes(S.osMd)) S.osMd = 'pure';
 if (!['digi', 'rect', 'round', 'none'].includes(S.clk)) S.clk = S.clock === false ? 'none' : 'digi';
 const saveS = () => LS.set('settings', JSON.stringify(S));
 saveS();
@@ -319,24 +319,25 @@ const EQF = [[60, 'lowshelf'], [250, 'peaking'], [1000, 'peaking'], [4000, 'peak
 function initAudio() {
   if (actx || !window.AudioContext) return;
   try {
-    actx = new AudioContext();
+    actx = new AudioContext({latencyHint: 0.06}); // 少し多めにためて、非力な端末でも音が途切れないようにする
     const src = actx.createMediaElementSource(au);
     gTrack = actx.createGain(); gFade = actx.createGain();
     eqN = EQF.map(([f, type]) => { const b = actx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (type === 'peaking') b.Q.value = 0.9; return b; });
     let n = src.connect(gTrack);
     for (const b of eqN) n = n.connect(b);
     // 元の音(＋イコライザー)と OTOBAKOsound の2つの道を作り、切り替えは短く重ねて「プツッ」を防ぐ
-    gDry = actx.createGain(); gOs = actx.createGain(); gOs.gain.value = 0; ana = actx.createAnalyser(); ana.fftSize = 4096; ana.smoothingTimeConstant = 0.78;
+    gDry = actx.createGain(); gOs = actx.createGain(); gOs.gain.value = 0; ana = actx.createAnalyser(); ana.fftSize = 8192; ana.smoothingTimeConstant = 0;
     n.connect(gDry).connect(gFade); gOs.connect(gFade); gFade.connect(ana).connect(actx.destination);
-    const last = n; buildOS(actx, S.osLv).then(o => { osN = o; last.connect(o.inp); o.out.connect(gOs); applyEq(); }).catch(e => logErr('play', e, 'sound'));
+    const last = n; buildOS(actx, S.osMd, S.osLv).then(o => { osN = o; last.connect(o.inp); o.out.connect(gOs); applyEq(); }).catch(e => logErr('play', e, 'sound'));
     applyEq(); applyTrackGain(); applyFadeVal();
   } catch { actx = null; gTrack = gFade = gDry = gOs = ana = null; eqN = []; }
 }
 const master = () => volume;
 function applyEq() {
-  const mode = osHold ? 'off' : S.snd, os = mode === 'os' && !!osN; if (!actx) return; const now = actx.currentTime;
+  if (!actx) return; const mode = osHold ? 'off' : S.snd, now = actx.currentTime, on = !!osN && (mode === 'os' || mode === 'eq' && osN.live);
+  // 「自分で調整」も仕上げの頭おさえだけは通し、上げすぎによる音割れを防ぐ。「そのまま」は何も通さない
   eqN.forEach((b, i) => b.gain.setTargetAtTime(mode === 'eq' ? S.eq[i] : 0, now, 0.02));
-  osN?.set(S.osLv); gDry.gain.setTargetAtTime(os ? 0 : 1, now, 0.015); gOs.gain.setTargetAtTime(os ? 1 : 0, now, 0.015);
+  if (on) osN.set(mode === 'os' ? S.osMd : 'flat', mode === 'os' ? S.osLv : 'mid'); gDry.gain.setTargetAtTime(on ? 0 : 1, now, 0.015); gOs.gain.setTargetAtTime(on ? 1 : 0, now, 0.015);
 }
 const dbToG = db => Math.pow(10, db / 20);
 function applyTrackGain() {
@@ -570,7 +571,7 @@ async function scanSilence(force) {
         try {
           const oc = new OfflineAudioContext(1, 1, 22050);
           const ab = await oc.decodeAudioData(await f.blob.arrayBuffer());
-          const r = measureSilence(ab); tr.silH = Math.round(r.h * 10) / 10; tr.silT = Math.round(r.e * 10) / 10;
+          const r = measureSilence(ab); tr.silH = Math.round(r.h * 10) / 10; tr.silT = Math.round(r.e * 10) / 10; if (!wvM[tr.id]) saveWave(tr.id, f.blob.size, ab);
         } catch { tr.silH = 0; tr.silT = 0; }
       }
       tr.silChecked = true; await put('tracks', tr).catch(() => {});
@@ -586,6 +587,26 @@ function updScanInfo() { // 設定画面に出す
   el.textContent = (scanning ? t('scanRunning', {n: left}) + ' ' : '') + t('scanFound', {n: found});
 }
 
+
+/* ========== 曲の波形(シークバー用)==========
+   1曲を 240 に分け、それぞれの大きさを1文字(0〜63)で覚える。この端末のαだけが持ち、「おとばこ」と共通のデータには書かない */
+const WVN = 240, WVC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'; let wvM = {}; try { wvM = JSON.parse(LS.get('wv') || '{}') || {}; } catch {}
+const waveOf = id => { const v = id && wvM[id]?.[1]; return v ? Array.from(v, c => WVC.indexOf(c) / 63) : null; };
+function saveWave(id, size, ab) {
+  const n = ab.length, L = ab.getChannelData(0), R = ab.numberOfChannels > 1 ? ab.getChannelData(1) : L, v = []; let mx = 0;
+  for (let k = 0; k < WVN; k++) { const a = Math.floor(k * n / WVN), b = Math.floor((k + 1) * n / WVN), st = Math.max(1, Math.floor((b - a) / 3000)); let e = 0, p = 0, c = 0; for (let i = a; i < b; i += st) { const x = Math.max(Math.abs(L[i]), Math.abs(R[i])); e += x * x; if (x > p) p = x; c++; } v[k] = 0.72 * Math.sqrt(e / (c || 1)) * 1.6 + 0.28 * p; mx = Math.max(mx, v[k]); }
+  const live = new Set(tracks.map(x => x.id)); for (const k in wvM) if (!live.has(k)) delete wvM[k];
+  wvM[id] = [size, v.map(x => WVC[Math.round(Math.pow(x / (mx || 1), 0.85) * 63)]).join('')]; LS.set('wv', JSON.stringify(wvM));
+}
+let wvT = null, wvBusy = false;
+function wantWave(id, blob) { // 再生のじゃまをしないよう、少し待ってから、1曲ずつ調べる
+  clearTimeout(wvT); window.uiWave?.(); if (!id || !window.OfflineAudioContext || wvM[id]?.[0] === blob.size || blob.size > 9e7) return;
+  wvT = setTimeout(async () => {
+    if (wvBusy) return wantWave(id, blob); if ((au.duration || 0) > 2400) return; wvBusy = true;
+    try { const ab = await blob.arrayBuffer(); let d; try { d = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(ab.slice(0)); } catch { d = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(ab); } saveWave(id, blob.size, d); } catch {} // 調べられない曲は、ふつうの線のまま
+    wvBusy = false; window.uiWave?.();
+  }, 900);
+}
 
 /* ========== お休み(今日だけ、順番に残したまま飛ばす)==========
    「おとばこ」と共通のデータには書かず、この端末のαだけが覚える。日付が変わると自動で戻る */
@@ -642,6 +663,7 @@ function clearSrc() { if (curUrl) { URL.revokeObjectURL(curUrl); curUrl = null; 
 let loadSeq = 0, wantPlay = false, lastPos = 0, recov = 0, fails = 0, endFired = false, limitHit = false;
 let busyHold = false, cdT = null, cdArm = 0, cdLeft = 0, pwShown = false, pwT = null;
 function setSrc(blob, pos, autoplay) {
+  wantWave(nowTid(), blob);
   clearTimeout(fadeTimer); clearInterval(fadeTimer); fadingOut = false; fadeCb = null;
   endFired = false; limitHit = false;
   const old = curUrl;
