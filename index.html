@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>おとばこα</title>
 <meta name="description" content="スケートの曲かけのための、オフラインで使える音楽プレーヤー">
-<meta name="oba-ver" content="1.0.5">
+<meta name="oba-ver" content="1.0.6">
 <meta name="theme-color" content="#E6EFF5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#061222" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -57,6 +57,7 @@
       <svg id="boards" aria-hidden="true"><g id="etch"></g><path id="bdT"/><path id="bdP"/></svg>
       <div id="now"></div>
     </div>
+    <div id="schP" hidden></div>
     <div id="after"></div>
   </section>
 
@@ -75,6 +76,7 @@
     <div class="oh">
       <button id="plName" class="plname" aria-haspopup="menu"><b></b><span data-ic="chev"></span></button>
       <button id="bUndo" class="ib" data-t-title="a.undoT" data-t-aria="a.undo" data-ic="undo" disabled></button>
+      <button id="bSched" class="ib" data-t-title="a.schT" data-t-aria="a.schT" data-ic="clock"></button>
       <button id="bPlMenu" class="ib" data-t-title="a.more" data-t-aria="a.more" data-ic="more"></button>
     </div>
     <div id="rndRow">
@@ -97,8 +99,12 @@
     <button id="bPP" class="rb pp" data-t-aria="playPause" data-t-title="playPause"></button>
     <button id="bNext" class="rb" data-t-aria="nextT" data-t-title="nextT"><span data-ic="next"></span><span class="lb" data-t="prac.nextB"></span></button>
     <button id="bTopS" class="rb" data-t-aria="playFromTop" data-t-title="playFromTop"><span data-ic="fromtop"></span><span class="lb" data-t="a.fromTopS"></span></button>
-    <button id="bStop" class="rb stop"><span data-ic="stop"></span><span class="lb" data-t="prac.stop"></span></button>
   </div>
+  <div class="redo">
+    <button id="bAgain" class="rb" data-t-aria="a.again" data-t-title="a.againT"><span data-ic="again"></span><span class="lb" data-t="a.again"></span></button>
+    <button id="bBack10" class="rb" data-t-aria="a.back10" data-t-title="a.back10"><span data-ic="back10"></span><span class="lb" data-t="a.back10"></span></button>
+  </div>
+  <button id="bStop" class="rb stop"><span data-ic="stop"></span><span class="lb" data-t="prac.stop"></span></button>
   <button class="mini" id="mini" data-t-title="a.navRink"></button>
   <div class="seekw"><span class="n" id="tCur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" data-t-aria="position"><span class="n" id="tDur">0:00</span></div>
   <button id="bTune" class="tune" data-t-title="a.tuneT"></button>

@@ -1,7 +1,7 @@
 // おとばこα 中核(データ・再生・取り込み・バックアップ・変換)。画面は ui.js
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 
 /* ========== 設定 ==========
    項目の名前は「おとばこ」と同じ。バックアップをどちらの版でも読めるように、αで使わない項目(skin など)も消さずに持っておく */
@@ -11,7 +11,7 @@ const DEF = {
   yomiOn: false, catView: 'list', catIcon: 'm', cdOn: false, cdSec: 5,
   pracLock: true, pracConfirm: true, bkAuto: true, bkRemind: 14, updMode: 'ask',
   eqOn: true, eq: [0, 0, 0, 0, 0], snd: null, osLv: 'mid', // snd: os=OTOBAKOsound / eq=自分で調整 / off=そのまま
-  splash: true, nextBig: true, speak: false, clock: true, clk: null, // clk: digi=デジタル / rect=角丸のアナログ / round=丸い掛け時計 / none=なし
+  splash: true, wake: true, nextBig: true, speak: false, clock: true, clk: null, // clk: digi=デジタル / rect=角丸のアナログ / round=丸い掛け時計 / none=なし
   marquee: true,
   mode: 'auto', fs: 'm', den: 'normal', rowTime: 'clock',
   keys: null, lang: 'ja'
@@ -89,6 +89,10 @@ const P = {
   shield:'<path d="M12 3 4.5 6v5.5c0 4.5 3 8 7.5 9.5 4.5-1.5 7.5-5 7.5-9.5V6z"/><path d="m8.8 12 2.4 2.4 4-4.4"/>',
   prac:'<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20h8M12 16.5V20M10.5 8.8v3.4l3-1.7z"/>',
   more:'<circle class="f" cx="12" cy="5.5" r="1.8"/><circle class="f" cx="12" cy="12" r="1.8"/><circle class="f" cx="12" cy="18.5" r="1.8"/>',
+  clock:'<circle cx="12" cy="12.5" r="8"/><path d="M12 8v4.7l3 2"/>',
+  moon:'<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>',
+  again:'<path d="M5.2 9.2A7.6 7.6 0 1 1 4.4 13"/><path d="M4.6 4.6v5h5"/>',
+  back10:'<path d="M5.2 8.7A8 8 0 1 1 4 13"/><path d="M4.6 4.2v5h5"/><path style="stroke-width:1.7" d="M9.3 11v5.2M12.4 12.6a1.6 1.6 0 0 1 3.2 0v2a1.6 1.6 0 0 1-3.2 0z"/>',
   undo:'<path d="M8.5 5 4.5 9l4 4"/><path d="M4.5 9H14a5.5 5.5 0 0 1 0 11H8.5"/>',
   check:'<path d="m4.5 12.5 5 5 10-11"/>', search:'<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/>',
   top:'<path d="M5 4.5h14M12 20V9M6.8 13.7 12 8.5l5.2 5.2"/>', bottom:'<path d="M5 19.5h14M12 4v11M6.8 10.3 12 15.5l5.2-5.2"/>',
@@ -583,10 +587,25 @@ function updScanInfo() { // 設定画面に出す
 }
 
 
+/* ========== お休み(今日だけ、順番に残したまま飛ばす)==========
+   「おとばこ」と共通のデータには書かず、この端末のαだけが覚える。日付が変わると自動で戻る */
+const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+let restD = null; try { restD = JSON.parse(LS.get('rest') || 'null'); } catch {}
+const restSet = id => restD?.d === dayKey() ? restD.m[id] || [] : [];
+const isRest = (id, e) => restSet(id).includes(e);
+function setRest(id, ents, on) {
+  if (restD?.d !== dayKey()) restD = {d: dayKey(), m: {}};
+  const s = new Set(restD.m[id] || []); ents.forEach(e => on ? s.add(e) : s.delete(e)); restD.m[id] = [...s]; LS.set('rest', JSON.stringify(restD));
+  if (shuffle && ctx?.type === 'pl' && ctx.id === id) makeOrder();
+}
+// i から先で、お休みでない最初の場所(無ければ -1)
+function openIdx(ids, id, i, end = ids.length, step = 1) { const r = restSet(id); for (; step > 0 ? i < end : i >= 0; i += step) if (!r.includes(ids[i])) return i; return -1; }
+const firstIdx = p => Math.max(0, openIdx(p.ids, p.id, 0, cycleEnd(p)));
+
 /* ========== 再生 ========== */
 function makeOrder() {
   const lim = ctx?.type === 'pl' ? cycleEnd(pls.find(x => x.id === ctx.id)) : queue.length;
-  order = queue.map((_, i) => i).filter(i => i !== qi && i < lim);
+  order = queue.map((_, i) => i).filter(i => i !== qi && i < lim && !(ctx?.type === 'pl' && isRest(ctx.id, queue[i])));
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
 }
 function startQueue(ids, i, c) {
@@ -638,7 +657,7 @@ function setSrc(blob, pos, autoplay) {
 function playSafe() {
   initAudio(); actx?.resume?.().catch(() => {});
   wantPlay = true; prepFadeIn();
-  au.play().catch(e => { if (e.name === 'NotAllowedError') { wantPlay = false; toast(t('pressPlay')); } else if (e.name !== 'AbortError') logErr('play', e); });
+  au.play().catch(e => { if (e.name === 'NotAllowedError') { wantPlay = false; if (Date.now() - schFired < 15000) showPlayWarn(t('a.schBlocked')); else toast(t('pressPlay')); } else if (e.name !== 'AbortError') logErr('play', e); });
 }
 function skipBad() {
   logErr('play', 'skip', String(fails + 1));
@@ -717,6 +736,7 @@ async function playAt(i, autoplay = true, pg = null) {
 }
 async function next(auto, play = true) {
   cancelGap();
+  if (schWait && schGo()) return; // 「いまの曲が終わってから」の予約
   if (!queue.length) return;
   if (qi < 0) { playAt(0, play); return; }
   if (auto && repeat === 2) { try { au.currentTime = trS(byId(nowTid())); } catch {} endFired = false; limitHit = false; if (play) playSafe(); return; }
@@ -730,10 +750,11 @@ async function next(auto, play = true) {
     }
     playAt(order.shift(), play); return;
   }
-  const end = p && qi < cycleEnd(p) ? cycleEnd(p) : queue.length;
-  if (qi + 1 < end) { playAt(qi + 1, play); return; }
+  const end = p && qi < cycleEnd(p) ? cycleEnd(p) : queue.length, k = p ? openIdx(queue, p.id, qi + 1, end) : qi + 1 < end ? qi + 1 : -1;
+  if (k >= 0) { playAt(k, play); return; }
+  if (p && openIdx(queue, p.id, 0, cycleEnd(p)) < 0) { fails = 0; wantPlay = false; au.pause(); toast(t('a.allRest'), 4000); return; }
   if (p) await nextRound(p);
-  if (repeat === 1 || !auto) playAt(0, play);
+  if (repeat === 1 || !auto) playAt(p ? firstIdx(p) : 0, play);
   else stopEnd();
 }
 function prev() {
@@ -746,14 +767,21 @@ function prev() {
     else { fadeVal = 1; applyFadeVal(); }
     return;
   }
-  playAt(qi > 0 ? qi - 1 : queue.length - 1, !au.paused || wantPlay);
+  const pid = ctxPl(), k = pid ? openIdx(queue, pid, qi - 1, 0, -1) : qi - 1;
+  playAt(k >= 0 ? k : pid ? Math.max(0, openIdx(queue, pid, queue.length - 1, 0, -1)) : queue.length - 1, !au.paused || wantPlay);
 }
 const goNext = () => { logOp(t('op.next')); if (isPlaying()) fadeOutThen(() => next(false)); else next(false); };
 const goPrev = () => { logOp(t('op.prev')); if (isPlaying()) fadeOutThen(prev); else prev(); };
+// もう1回:いまの曲を頭から。曲間のあいだに押したら、終わったばかりの人をもう一度
+function goAgain() {
+  if (qi < 0 || !queue.length) { toggle(); return; } logOp(t('a.again')); const i = qi, pg = nowPg, run = () => playAt(i, true, pg);
+  if (cdT) cancelCd(true); if (isPlaying()) fadeOutThen(run); else run();
+}
+const back10 = () => { if (!curUrl || gapT) return; if (fadingOut) return; seekTo(Math.max(trS(byId(nowTid())), au.currentTime - 10)); uiTime(); };
 function stopEnd() {
   wantPlay = false; au.pause();
   toast(t('endReached'));
-  playAt(0, false);
+  const p = ctx?.type === 'pl' && pls.find(x => x.id === ctx.id); playAt(p ? firstIdx(p) : 0, false);
 }
 function cancelGap() { if (gapT) { clearTimeout(gapT); gapT = null; gapEnd = 0; updateNp(); } }
 function toggle() {
@@ -762,7 +790,7 @@ function toggle() {
   if (!au.src) {
     const p = curP();
     cdArm = Date.now();
-    if (p && p.ids.length) startQueue(p.ids.slice(), 0, {type: 'pl', id: p.id});
+    if (p && p.ids.length) startQueue(p.ids.slice(), firstIdx(p), {type: 'pl', id: p.id});
     else toast(t('a.needOrder'), 3500);
     return;
   }
@@ -835,6 +863,7 @@ function cancelCd(done) {
 
 /* ========== 緊急停止(すぐ止める。フェードなし) ========== */
 function emergencyStop() {
+  schWait = null;
   wantPlay = false; cancelCd(true); cancelGap(); busyHold = false;
   clearTimeout(fadeTimer); clearInterval(fadeTimer); fadingOut = false; fadeCb = null; pendingFadeIn = false;
   try { au.pause(); } catch {}
@@ -886,6 +915,7 @@ function upcoming(max) {
     i++;
     const lim = wrap ? (p ? cycleEnd(p) : queue.length) : end;
     if (i >= lim) { if (wrap && out.length >= lim) break; i = 0; if (p) { prog = prog === 'FP' ? 'SP' : 'FP'; round++; } if (wrap) break; wrap = true; }
+    if (p && isRest(p.id, queue[i])) continue;
     out.push({e: queue[i], prog, round, wrap, i});
   }
   return out;
