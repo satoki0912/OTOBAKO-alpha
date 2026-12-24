@@ -88,7 +88,7 @@ function openPop(anchor, html, bind, cls = '') {
   setTimeout(() => addEventListener('pointerdown', popOut, true), 0);
   return pop;
 }
-addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { e.stopPropagation(); closePop(); } }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { e.stopImmediatePropagation(); closePop(); } }, true);
 // items: [{ic,label,sub,on,run} | '-' | {head}]
 function openMenu(anchor, items) {
   items = items.filter(Boolean);
@@ -350,7 +350,7 @@ async function newPl(name) {
   const p = {id: uid(), name, ids: [], prog: 'FP', round: 1, cycle: 0};
   pls.push(p); await put('playlists', p); await selectPl(p.id); return p;
 }
-async function selectPl(id) { curPl = id; insAt = null; plSelSet.clear(); undoBtn(); await put('kv', curPl, 'curPl'); renderPl(); renderStage(); }
+async function selectPl(id) { curPl = id; insAt = null; pickOff(); undoBtn(); await put('kv', curPl, 'curPl'); renderPl(); renderStage(); }
 async function setProg(pg) {
   const p = curP(); if (!p || p.prog === pg) return;
   const here = ctxPl() === p.id && qi >= 0, busy = isPlaying() || wantPlay || !!gapT;
@@ -395,6 +395,7 @@ function renderPl() {
   progSw(p, prog);
   const none = !p?.ids.length; $('rndN').textContent = none ? '' : t('roundN', {n: p.round || 1}); $('progSeg').hidden = none;
   for (const i of [...plSelSet]) if (!p || i >= p.ids.length) plSelSet.delete(i);
+  if (none || locked()) pickMode = false;
   if (!p || !p.ids.length) { list.innerHTML = `<div class="empty"><p>${libOpen() ? t('a.emptyOrdLib') : t('a.emptyOrd')}</p></div>`; $('cSum').textContent = ''; ordBar(); return; }
   if (insAt != null && insAt >= p.ids.length) insAt = null;
   const ce = cycleEnd(p), playing = ctxPl() === p.id ? qi : -1, showIns = libOpen() && !locked(), top = list.scrollTop;
@@ -402,7 +403,7 @@ function renderPl() {
   list.innerHTML = p.ids.map((e, i) => {
     const rest = isRest(p.id, e), v = entView(e, i === playing && nowPg ? nowPg : prog), lack = isSk(e) && v.tr && v.pg !== prog && !byId(skById(e.slice(2))?.[prog.toLowerCase()]);
     return `${i === ce && ce < p.ids.length ? `<div class="cyc"><span>${t('a.cycLine', {n: ce})}</span><button data-cyc>${t('a.cycOff')}</button></div>` : ''}${marker(i)}<div class="oi${i === playing ? ' now' : ''}${playing >= 0 && i < playing && !shuffle ? ' done' : ''}${i >= ce ? ' offc' : ''}${plSelSet.has(i) ? ' sel' : ''}${v.tr ? '' : ' bad'}${rest ? ' rest' : ''}" style="--n:${Math.min(i, 14)}" data-i="${i}" role="option" aria-selected="${plSelSet.has(i)}" tabindex="0">
-      <span class="on n">${i === playing ? ic(au.paused ? 'pause' : 'play') : i + 1}</span>
+      ${locked() ? `<span class="on n">${i === playing ? ic(au.paused ? 'pause' : 'play') : i + 1}</span>` : `<button class="on n" data-pick="${i}" tabindex="-1" title="${t('a.pickT')}" aria-label="${esc(t('a.pickOne', {n: i + 1, x: v.name}))}">${i === playing ? ic(au.paused ? 'pause' : 'play') : `<span class="num">${i + 1}</span>`}<i class="cb">${ic('check')}</i></button>`}
       <div class="om"><div class="ot">${esc(v.name)}${clubTag(v.club)}</div><div class="os">${pgTag(v.pg)}<em>${esc(v.tr || !isSk(e) ? v.song : t('noSongReg'))}</em>${lack ? `<span class="lack">${t('a.lack', {p: prog})}</span>` : ''}</div></div>
       ${rest ? `<button class="rs is" data-rest="${i}" title="${t('a.restOff')}"><span class="lb">${t('a.rest1')}</span>${ic('x')}</button>` : `<div class="oq"><b class="n" data-at></b><small class="n">${v.tr ? fmt(entryDur(e, p.id)) : '—'}</small></div>`}${locked() ? rest ? '' : `<button class="rs" data-rest="${i}" title="${t('a.restT')}"><span class="lb">${t('a.restS')}</span></button>` : `<span class="gr" title="${t('dragTitle')}">${ic('grip')}</span>`}</div>`;
   }).join('') + marker(p.ids.length);
@@ -467,7 +468,7 @@ async function addEntries(entries, label, at) {
   const cyc = p.cycle && pos < p.cycle ? p.cycle + entries.length : p.cycle || 0, keep = insAt;
   if (!(await setOrder(p, items, {cycle: cyc}))) return;
   if (at == null && keep != null) insAt = keep + entries.length; else if (at != null && keep != null) insAt = keep >= at ? keep + entries.length : keep;
-  plSelSet.clear(); renderPl(); renderLib(); renderSk();
+  pickOff(); renderPl(); renderLib(); renderSk();
   const rows = $('ordList').querySelectorAll('.oi');
   for (let i = pos; i < pos + entries.length; i++) rows[i]?.classList.add('flash');
   rows[pos + entries.length - 1]?.scrollIntoView({block: 'nearest'});
@@ -478,10 +479,10 @@ async function moveRows(idx, to) { // to:入れたい場所(いまの並びで�
   idx = [...idx].sort((a, b) => a - b); const set = new Set(idx), all = asItems(p);
   const head = all.slice(0, to).filter(x => !set.has(x.from)), mv = idx.map(i => all[i]), tail = all.slice(to).filter(x => !set.has(x.from));
   const items = [...head, ...mv, ...tail]; if (items.every((x, i) => x.from === i)) return;
-  if (!(await setOrder(p, items))) return;
-  plSelSet.clear(); if (idx.length > 1 || keepSel) for (let i = 0; i < mv.length; i++) plSelSet.add(head.length + i);
-  insAt = null; renderPl(); renderLib(); renderSk();
-  $('ordList').querySelectorAll('.oi')[head.length]?.scrollIntoView({block: 'nearest'});
+  const had = new Set(plSelSet); if (!(await setOrder(p, items))) return;
+  plSelSet.clear(); if (pickMode) items.forEach((x, k) => { if (had.has(x.from)) plSelSet.add(k); });
+  insAt = null; renderPl(); renderLib(); renderSk(); const now = $('ordList').querySelectorAll('.oi');
+  now[head.length + mv.length - 1]?.scrollIntoView({block: 'nearest'}); now[head.length]?.scrollIntoView({block: 'nearest'}); if (!keepSel) for (let i = 0; i < mv.length; i++) now[head.length + i]?.classList.add('flash');
   if (!keepSel) toast(idx.length > 1 ? t('a.movedMany', {n: idx.length, b: head.length + 1}) : t('moved', {a: idx[0] + 1, b: head.length + 1}), 2400, undoAct());
 }
 let keepSel = false;
@@ -490,26 +491,40 @@ async function removeRows(idx) {
   const set = new Set(idx), items = asItems(p).filter(x => !set.has(x.from)), cut = p.cycle ? [...set].filter(i => i < p.cycle).length : 0;
   if (!(await setOrder(p, items, {cycle: p.cycle ? p.cycle - cut : 0}))) return;
   if (insAt != null) insAt -= [...set].filter(i => i < insAt).length;
-  plSelSet.clear(); renderPl(); renderLib(); renderSk(); toast(t('a.removed', {n: set.size}), 2400, undoAct());
+  pickOff(); renderPl(); renderLib(); renderSk(); toast(t('a.removed', {n: set.size}), 2400, undoAct());
 }
 // お休み:順番に残したまま飛ばす。いま流れている人なら、次の人へ進む
 async function restRows(idx, on) {
   const p = curP(); if (!p) return; const ents = [...new Set(idx.map(i => p.ids[i]))], cur = ctxPl() === p.id && qi >= 0 ? queue[qi] : null, live = isPlaying() || wantPlay || !!gapT;
-  setRest(p.id, ents, on); plSelSet.clear(); logOp(t(on ? 'a.restLog' : 'a.restLogOff', {n: ents.map(e => entView(e).name).join('、')}));
+  setRest(p.id, ents, on); pickOff(); logOp(t(on ? 'a.restLog' : 'a.restLogOff', {n: ents.map(e => entView(e).name).join('、')}));
   if (on && ents.includes(cur)) { if (gapT) {} else if (live) goNext(); else { const k = openIdx(queue, p.id, qi + 1, cycleEnd(p)), j = k >= 0 ? k : openIdx(queue, p.id, 0, cycleEnd(p)); if (j >= 0) await playAt(j, false); } }
   renderPl(); updateNp();
   toast(on ? t('a.restDone', {n: ents.length > 1 ? t('a.nPeople', {n: ents.length}) : entView(ents[0]).name}) : t('a.restBack', {n: ents.length > 1 ? t('a.nPeople', {n: ents.length}) : entView(ents[0]).name}), 2600, on ? {label: t('a.back'), run: () => restRows(p.ids.map((e, i) => ents.includes(e) ? i : -1).filter(i => i >= 0), false)} : null);
 }
 const playFrom = i => { const p = curP(); if (p && i >= 0 && isRest(p.id, p.ids[i])) setRest(p.id, [p.ids[i]], false); if (p) userStart(p.ids.slice(), i, {type: 'pl', id: p.id}); };
+// 選ぶモード:番号を押すと、全員の番号がチェックボックスに変わる。まとめて動かす・外すボタンは、この間だけ下に出す
+function pickOff() { pickMode = false; plSelSet.clear(); }
+function setPick(on) { if (on) pickMode = true; else pickOff(); paintPick(); }
+function paintPick() { // 描き直すと続けて押す操作が切れるので、印だけ変える
+  document.querySelectorAll('#ordList .oi').forEach(x => { const on = plSelSet.has(+x.dataset.i); x.classList.toggle('sel', on); x.setAttribute('aria-selected', on); });
+  ordBar(); renderCalc();
+}
+function pickTap(i, range) {
+  const from = pickMode; pickMode = true;
+  if (range && plSelSet.size) { const a = Math.min(...plSelSet, i), b = Math.max(...plSelSet, i); for (let k = a; k <= b; k++) plSelSet.add(k); }
+  else plSelSet.has(i) ? plSelSet.delete(i) : plSelSet.add(i);
+  paintPick(); if (!from) { $('ordList').querySelector(`.oi[data-i="${i}"]`)?.scrollIntoView({block: 'nearest'}); $('order').classList.add('pickin'); setTimeout(() => $('order').classList.remove('pickin'), 320); }
+}
 function ordBar() {
-  const b = $('ordBar'), n = plSelSet.size; b.hidden = !n || locked(); $('order').classList.toggle('picking', !b.hidden);
+  const b = $('ordBar'), n = plSelSet.size; b.hidden = !pickMode || locked(); $('order').classList.toggle('picking', !b.hidden);
   if (b.hidden) return;
-  const p = curP(), one = n === 1, here = ctxPl() === p?.id && qi >= 0;
-  const btn = (a, i, l, off) => `<button data-a="${a}" ${off ? 'disabled' : ''}>${ic(i)}<span>${l}</span></button>`;
-  b.innerHTML = btn('next', 'nextup', t('a.toNext'), !here || shuffle) + btn('top', 'top', t('a.toTop')) + btn('up', 'up', t('moveUp')) + btn('dn', 'down', t('moveDown')) + btn('end', 'bottom', t('a.toEnd')) + btn('rest', 'moon', [...plSelSet].every(i => isRest(p.id, p.ids[i])) ? t('a.restOff') : t('a.rest1')) + btn('rm', 'x', t('a.takeOff')) + (one ? btn('more', 'more', t('a.more')) : btn('clr', 'check', t('a.unpick')));
+  const p = curP(), one = n === 1, here = ctxPl() === p?.id && qi >= 0, all = n === p.ids.length;
+  const btn = (a, i, l, off) => `<button data-a="${a}" ${off || !n ? 'disabled' : ''}>${ic(i)}<span>${l}</span></button>`;
+  b.innerHTML = `<div class="obh"><b aria-live="polite">${n ? t('a.pickN', {n}) : t('a.pick0')}</b><button class="q" data-a="all">${t(all ? 'a.unpick' : 'a.pickAll')}</button><button class="pri" data-a="done">${t('a.done')}</button></div><div class="obg">` + btn('next', 'nextup', t('a.toNext'), !here || shuffle) + btn('top', 'top', t('a.toTop')) + btn('up', 'up', t('moveUp')) + btn('dn', 'down', t('moveDown')) + btn('end', 'bottom', t('a.toEnd')) + btn('rest', 'moon', n && [...plSelSet].every(i => isRest(p.id, p.ids[i])) ? t('a.restOff') : t('a.rest1')) + btn('rm', 'x', t('a.takeOff')) + btn('more', 'more', t('a.more'), !one) + '</div>';
 }
 $('ordBar').onclick = async e => {
   const b = e.target.closest('button'), a = b?.dataset.a, p = curP(); if (!a || !p) return;
+  if (a === 'done') return setPick(false); if (a === 'all') { const all = plSelSet.size === p.ids.length; plSelSet.clear(); if (!all) p.ids.forEach((_, k) => plSelSet.add(k)); return paintPick(); }
   const idx = [...plSelSet].sort((x, y) => x - y), i = idx[0];
   keepSel = true;
   try {
@@ -521,15 +536,13 @@ $('ordBar').onclick = async e => {
   } finally { keepSel = false; }
   if (a === 'rest') restRows(idx, !idx.every(x => isRest(p.id, p.ids[x])));
   if (a === 'rm') removeRows(idx);
-  if (a === 'clr') { plSelSet.clear(); renderPl(); }
   if (a === 'more') {
     const ent = p.ids[i], s = isSk(ent) ? skById(ent.slice(2)) : null;
     openMenu(b, [
-      {ic: 'play', label: t('a.playFrom'), run: () => { plSelSet.clear(); playFrom(i); }},
+      {ic: 'play', label: t('a.playFrom'), run: () => { pickOff(); playFrom(i); renderPl(); }},
       {ic: 'repeat', label: t('a.cycHere', {n: i + 1}), run: () => setCycle(i + 1), off: i + 1 === p.ids.length && !p.cycle},
-      {ic: 'add', label: t('a.insBelow'), run: () => { insAt = i + 1 >= p.ids.length ? null : i + 1; plSelSet.clear(); if (!libOpen()) setView(libView === 'songs' ? 'songs' : 'sk'); else renderPl(); }},
-      '-', s ? {ic: 'edit', label: t('a.editSk'), run: () => openSkater(s.id)} : {ic: 'edit', label: t('editTitle'), run: () => renameDlg(ent)},
-      '-', {ic: 'x', label: t('clearSel'), run: () => { plSelSet.clear(); renderPl(); }}]);
+      {ic: 'add', label: t('a.insBelow'), run: () => { insAt = i + 1 >= p.ids.length ? null : i + 1; pickOff(); if (!libOpen()) setView(libView === 'songs' ? 'songs' : 'sk'); else renderPl(); }},
+      '-', s ? {ic: 'edit', label: t('a.editSk'), run: () => openSkater(s.id)} : {ic: 'edit', label: t('editTitle'), run: () => renameDlg(ent)}]);
   }
 };
 $('ordList').onclick = e => {
@@ -538,29 +551,29 @@ $('ordList').onclick = e => {
   const ins = e.target.closest('[data-ins]'); if (ins) { const i = +ins.dataset.ins; insAt = i >= (curP()?.ids.length || 0) ? null : i; renderPl(); return; }
   if (e.target.closest('[data-cyc]')) { if (!guard()) setCycle(0); return; }
   const r = e.target.closest('.oi'); if (!r || locked()) return; const i = +r.dataset.i;
-  if (e.shiftKey && plSelSet.size) { const a = Math.min(...plSelSet, i), b = Math.max(...plSelSet, i); for (let k = a; k <= b; k++) plSelSet.add(k); }
-  else plSelSet.has(i) ? plSelSet.delete(i) : plSelSet.add(i);
-  // 描き直すとダブルクリックが切れるので、印だけ変える
-  document.querySelectorAll('#ordList .oi').forEach(x => { const on = plSelSet.has(+x.dataset.i); x.classList.toggle('sel', on); x.setAttribute('aria-selected', on); });
-  ordBar(); renderCalc();
+  if (e.target.closest('[data-pick]') || pickMode) return pickTap(i, e.shiftKey);
+  // 名前を1回押しただけのとき。使い方が変わったので、はじめの3回だけ案内する(2回続けて押したときは出さない)
+  clearTimeout(tipT); const k = +(LS.get('pickTip') || 0); if (k < 3 && e.detail < 2) tipT = setTimeout(() => { LS.set('pickTip', String(k + 1)); toast(t('a.pickTip'), 4200); }, 420);
 };
-$('ordList').ondblclick = e => { const r = e.target.closest('.oi'); if (!r) return; if (locked()) return void tapPlay(r); plSelSet.clear(); playFrom(+r.dataset.i); };
+let tipT = null;
+$('ordList').ondblclick = e => { const r = e.target.closest('.oi'); clearTimeout(tipT); if (!r || e.target.closest('button') || pickMode) return; if (locked()) return void tapPlay(r); playFrom(+r.dataset.i); };
 // 最初から再生:いつでも押せる。途中で押したときは、元の場所へ戻れるようにしておく
 function fromTop() {
   if (!curP()?.ids.length) { toast(t('a.needOrder'), 3500); return; }
   const was = curUrl && qi >= 0 && (qi > 0 || au.currentTime > 5) ? {q: queue.slice(), c: ctx, i: qi, s: au.currentTime, pg: nowPg, on: isPlaying() || wantPlay} : null;
-  plSelSet.clear(); playFrom(firstIdx(curP())); logOp(t('playFromTop'));
+  pickOff(); playFrom(firstIdx(curP())); logOp(t('playFromTop'));
   toast(t('a.topDone'), 2400, was && !pracOn ? {label: t('a.back'), run: async () => { cancelGap(); if (cdT) cancelCd(); queue = was.q; ctx = was.c; if (shuffle) { qi = was.i; makeOrder(); } await playAt(was.i, was.on, was.pg); const go = () => seekTo(was.s); au.readyState ? go() : au.addEventListener('loadedmetadata', go, {once: true}); renderAll(); }} : null);
 }
 $('bTop').onclick = () => withConfirm($('bTop'), fromTop); $('bTopS').onclick = () => withConfirm($('bTopS'), fromTop);
 const tapPlay = r => { snap(); playFrom(+r.dataset.i); };
 $('ordList').onkeydown = e => {
   const r = e.target.closest('.oi'); if (!r) return;
-  if (e.key === 'Enter') { e.preventDefault(); r.click(); }
+  if (e.key === 'Enter' && !locked() && !e.target.closest('button:not([data-pick])')) { e.preventDefault(); pickTap(+r.dataset.i, e.shiftKey); }
   if ((e.key === 'Delete' || e.key === 'Backspace') && plSelSet.size) { e.preventDefault(); removeRows([...plSelSet]); }
 };
 addEventListener('keydown', async e => {
   if (layers.length || e.target.closest?.('input,select,textarea')) return;
+  if (e.key === 'Escape' && pickMode && !pop && !dg?.on) { e.preventDefault(); e.stopPropagation(); return setPick(false); }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoOrder(); }
   if (e.altKey && plSelSet.size && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); $('ordBar').querySelector(`[data-a=${e.key === 'ArrowUp' ? 'up' : 'dn'}]`)?.click(); }
 }, true);
@@ -583,17 +596,19 @@ $('bPlMenu').onclick = () => {
 };
 
 /* ========== つかんで動かす(順番の並び替え・曲やスケーターからの追加) ========== */
+// 順番の行は、名前から右のどこでもつかめる。マウスはすぐ、指は少し長押し(一覧を指で送る動きと分けるため)。
+// 時刻と点々のところ、または一覧が1画面に収まっているときは、指でもすぐ動く
 let dg = null, dgEnd = 0;
 document.addEventListener('pointerdown', e => {
   if (e.button > 0 || dg || locked()) return;
   const r = e.target.closest('#ordList .oi, #libList .lr, #libList .tile'); if (!r) return;
   const own = r.classList.contains('oi'), touch = e.pointerType !== 'mouse', grip = !!e.target.closest('.gr');
   if (e.target.closest('button,input,select,label')) return;
-  if (own && touch && !grip) return;
   if (!own && !wide()) return;
-  dg = {r, own, touch, sx: e.clientX, sy: e.clientY, id: e.pointerId, on: false, to: -1};
+  const L0 = $('ordList'), imm = !touch || own && (grip || !!e.target.closest('.oq') || L0.scrollHeight <= L0.clientHeight + 1);
+  dg = {r, own, touch, imm, sx: e.clientX, sy: e.clientY, id: e.pointerId, on: false, to: -1};
   if (grip) e.preventDefault();
-  if (!own && touch) dg.timer = setTimeout(() => { if (dg && !dg.on) { dg.armed = true; r.classList.add('hold'); try { navigator.vibrate?.(15); } catch {} } }, 300);
+  if (!imm) dg.timer = setTimeout(() => { if (dg && !dg.on) { dg.armed = true; r.classList.add('hold'); try { navigator.vibrate?.(15); } catch {} } }, own ? 230 : 300);
 });
 function dgLoad(r) {
   if (r.classList.contains('oi')) { const i = +r.dataset.i, idx = plSelSet.has(i) ? [...plSelSet].sort((a, b) => a - b) : [i]; return {idx, n: idx.length, name: entName(curP().ids[i])}; }
@@ -604,23 +619,39 @@ function dgLoad(r) {
 }
 function dgBegin(e) {
   const d = dg; d.on = true; clearTimeout(d.timer); d.r.classList.remove('hold'); Object.assign(d, dgLoad(d.r)); closePop();
+  if (d.own) return dgOwn(d);
   d.g = el('dgh', `<b></b>${d.n > 1 ? `<i>${d.n}</i>` : ''}<span></span>`); d.g.firstChild.textContent = d.name; document.body.appendChild(d.g);
   d.line = el('dline'); document.body.classList.add('dragging');
-  if (d.own) d.idx.forEach(i => $('ordList').querySelector(`.oi[data-i="${i}"]`)?.classList.add('lift')); else $('order').classList.add('drop');
+  $('order').classList.add('drop'); dgLoop(d);
+}
+function dgLoop(d) {
   const loop = () => { if (dg !== d) return; if (d.scr) { $('ordList').scrollTop += d.scr; dgMove(d.x, d.y); } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 }
+// 並び替え:つかんだ行が指について動き、ほかの行がよけて、入る場所を空けて見せる
+function dgOwn(d) {
+  const list = $('ordList'), rows = d.rows = [...list.querySelectorAll('.oi')], lt = list.getBoundingClientRect(), b = d.r.getBoundingClientRect();
+  d.S = rows.map(r => r.getBoundingClientRect().top - lt.top + list.scrollTop); d.dy = d.sy - b.top; d.gi = d.idx.indexOf(+d.r.dataset.i); d.un = rows.map((_, i) => i).filter(i => !d.idx.includes(i)); d.st = -1;
+  const g = d.g = d.r.cloneNode(true); g.className = d.r.className.replace(/\b(sel|done|hold|flash|offc)\b/g, '') + ' dgr' + ($('order').classList.contains('picking') ? ' pk' : '') + (d.idx.length > 1 ? ' many' : ''); g.style.cssText = `left:${b.left}px;width:${b.width}px;height:${b.height}px`; g.setAttribute('aria-hidden', 'true');
+  if (d.n > 1) g.appendChild(el('dgn', String(d.n))); document.body.appendChild(g); d.line = el('dline'); list.classList.add('reord'); document.body.classList.add('dragging'); d.idx.forEach(i => rows[i].classList.add('lift')); dgLoop(d);
+}
+function dgSlide(y) {
+  const d = dg, list = $('ordList'), lr = list.getBoundingClientRect(), n = d.rows.length, top = y - d.dy; d.y = y; d.g.style.transform = `translateY(${Math.max(lr.top - 26, Math.min(lr.bottom - 26, top))}px) scale(1.02)`;
+  const at = top - lr.top + list.scrollTop; let j = 0; for (let k = 1; k < n; k++) if (Math.abs(d.S[k] - at) < Math.abs(d.S[j] - at)) j = k;
+  const st = Math.max(0, Math.min(n - d.idx.length, j - d.gi)), k = 56; d.scr = y < lr.top + k ? -Math.ceil((lr.top + k - y) / 5) : y > lr.bottom - k ? Math.ceil((y - lr.bottom + k) / 5) : 0; if (st === d.st) return; d.st = st;
+  [...d.un.slice(0, st), ...d.idx, ...d.un.slice(st)].forEach((o, q) => { const r = d.rows[o]; r.style.transform = q === o ? '' : `translateY(${d.S[q] - d.S[o]}px)`; const num = r.querySelector('.num'); if (num) num.textContent = q + 1; if (o === d.idx[d.gi]) { const gn = d.g.querySelector('.num'); if (gn) gn.textContent = q + 1; } });
+  d.to = st < d.un.length ? d.un[st] : n;
+}
 function dgMove(x, y) {
-  const d = dg, list = $('ordList'); d.x = x; d.y = y;
+  if (dg.own) { dg.x = x; return dgSlide(y); } const d = dg, list = $('ordList'); d.x = x; d.y = y;
   d.g.style.transform = `translate(${x + 14}px,${y - (d.touch ? 62 : 20)}px)`;
-  const o = $('order').getBoundingClientRect(), inside = d.own || (x >= o.left && x <= o.right && y >= o.top && y <= o.bottom), lab = d.g.querySelector('span');
+  const o = $('order').getBoundingClientRect(), inside = (x >= o.left && x <= o.right && y >= o.top && y <= o.bottom), lab = d.g.querySelector('span');
   d.g.classList.toggle('ok', inside);
   if (!inside) { d.to = -1; d.scr = 0; d.line.remove(); lab.textContent = t('a.dropHint'); return; }
   const rows = [...list.querySelectorAll('.oi')]; let before = null;
   for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = r; break; } }
   if (before) list.insertBefore(d.line, before); else list.appendChild(d.line);
   d.to = before ? rows.indexOf(before) : rows.length;
-  const num = d.own ? d.to - d.idx.filter(i => i < d.to).length + 1 : d.to + 1;
-  lab.textContent = t('a.toNum', {n: num});
+  lab.textContent = t('a.toNum', {n: d.to + 1});
   const lr = list.getBoundingClientRect(), k = 52;
   d.scr = y < lr.top + k ? -Math.ceil((lr.top + k - y) / 4) : y > lr.bottom - k ? Math.ceil((y - lr.bottom + k) / 4) : 0;
 }
@@ -628,16 +659,16 @@ addEventListener('pointermove', e => {
   if (!dg || e.pointerId !== dg.id) return;
   if (!dg.on) {
     const m = Math.hypot(e.clientX - dg.sx, e.clientY - dg.sy);
-    if (dg.touch && !dg.own && !dg.armed) { if (m > 10) dgStop(); return; }
+    if (!dg.imm && !dg.armed) { if (m > 10) dgStop(); return; }
     if (m < 6) return; dgBegin(e);
   }
   e.preventDefault(); dgMove(e.clientX, e.clientY);
 }, {passive: false});
-addEventListener('touchmove', e => { if (dg && (dg.on || dg.armed || dg.own)) e.preventDefault(); }, {passive: false});
+addEventListener('touchmove', e => { if (dg && (dg.on || dg.armed || dg.own && dg.imm)) e.preventDefault(); }, {passive: false});
 addEventListener('contextmenu', e => { if (dg?.touch) e.preventDefault(); });
 function dgStop() {
-  const d = dg; dg = null; if (!d) return null; clearTimeout(d.timer); d.r.classList.remove('hold'); if (!d.on) return null;
-  dgEnd = Date.now(); d.g.remove(); d.line.remove(); document.body.classList.remove('dragging'); $('order').classList.remove('drop');
+  const d = dg; dg = null; if (!d) return null; clearTimeout(d.timer); d.r.classList.remove('hold'); if (!d.on) { if (d.armed) dgEnd = Date.now(); return null; }
+  dgEnd = Date.now(); $('ordList').classList.remove('reord'); d.g.remove(); d.line.remove(); document.body.classList.remove('dragging'); $('order').classList.remove('drop');
   document.querySelectorAll('.lift').forEach(x => x.classList.remove('lift')); return d;
 }
 addEventListener('pointerup', async e => {
@@ -888,7 +919,7 @@ async function delSkaters(ids) {
   skaters = skaters.filter(s => !ids.includes(s.id)); plUp.forEach(u => Object.assign(pls.find(p => p.id === u.id), u)); ids.forEach(i => skSel.delete(i));
   dropUndo(); pruneQueue(); renderAll(); updateNp(); return true;
 }
-const dropUndo = () => { undoS.length = 0; plSelSet.clear(); insAt = null; for (const p of pls) if (p.cycle >= p.ids.length) p.cycle = 0; undoBtn(); };
+const dropUndo = () => { undoS.length = 0; pickOff(); insAt = null; for (const p of pls) if (p.cycle >= p.ids.length) p.cycle = 0; undoBtn(); };
 
 /* ========== スケーターの登録・編集 ========== */
 const saveSk = async s => { await put('skaters', s); sortSk(); renderAll(); if (curUrl && au.paused && qi >= 0 && queue[qi] === 's:' + s.id && au.currentTime < 1) playAt(qi, false); };
@@ -1149,7 +1180,7 @@ const readSessions = () => { try { return JSON.parse(LS.get('sessions') || '[]')
 function pracLook() { document.body.classList.toggle('prac', pracOn); document.body.classList.toggle('locked', locked()); if (locked() && libOpen()) setView('rink'); renderPl(); renderStage(); undoBtn(); requestAnimationFrame(sizeRink); }
 function openPrac() {
   const p = curP(); if (!p?.ids.length) return toast(t('a.needOrder'), 3500);
-  closePop(); layers.slice().forEach(x => x.close()); pracOn = true; pracT0 = Date.now(); prSnap = null; plSelSet.clear();
+  closePop(); layers.slice().forEach(x => x.close()); pracOn = true; pracT0 = Date.now(); prSnap = null; pickOff();
   LS.set('prac', JSON.stringify({t0: pracT0})); logOp(t('op.pracStart', {p: p.name})); pracLook(); toast(t(S.pracLock ? 'a.pracOnLock' : 'a.pracOn'), 3500);
 }
 async function pracEnd() {
@@ -1296,7 +1327,7 @@ function onSetClick(e) {
   if (d.snd) return setSnd(d.snd); if (d.osm) return setOsMd(d.osm); if (d.lv) { S.osLv = d.lv; deckAt = performance.now(); saveS(); applyEq(); return renderSetBody(); }
   const a = d.act; if (!a) return;
   if (a === 'keysReset') { S.keys = {...KEY_DEF}; saveS(); renderSetBody(); }
-  if (a === 'tut') { setL.close(); openTut(0); } if (a === 'scan') scanSilence(true); if (a === 'ffPrep') ffPrepare(); if (a === 'convAll') convert(tracks.filter(needsConv).map(x => x.id));
+  if (a === 'tut') { setL.close(); openHelp(); } if (a === 'scan') scanSilence(true); if (a === 'ffPrep') ffPrepare(); if (a === 'convAll') convert(tracks.filter(needsConv).map(x => x.id));
   if (a === 'bkSave') bkExport(false); if (a === 'bkShare') bkExport(true); if (a === 'bkCancel') bkStop = true; if (a === 'oldAdd') oldAdd(); if (a === 'oldDel') oldDel();
   if (a === 'bkPick' || a === 'bkCheck') { bkMode = a === 'bkPick' ? 'restore' : 'check'; $('fBk').click(); }
   if (a === 'logoPick') $('fLogo').click(); if (a === 'logoDel') { LS.del('logo'); applyLook(); renderSetBody(); }
@@ -1455,7 +1486,47 @@ function openTut(i = 0) {
   L1.box.addEventListener('keydown', e => { if (e.key === 'ArrowRight' && i < pages.length - 1) show(i + 1); if (e.key === 'ArrowLeft') show(i - 1); });
   show(i); L1.box.focus();
 }
-$('bHelp').onclick = () => openTut(0);
+// 入口:チュートリアル・Q&A・フィードバック
+const fbEnv = {cfg: null};
+function openHelp() {
+  if (locked()) return toast(t('prac.locked'));
+  const card = (k, i, a, b, cls = '') => `<button class="hbc ${cls}" data-hb="${k}">${ic(i)}<span><b>${t(a)}</b><small>${t(b)}</small></span>${ic('right')}</button>`;
+  const L1 = openSheet(t('a.hbT'), '<div class="hb"></div>', {cls: 'help'}), draw = () => { const h = L1.box.querySelector('.hb'); if (h) h.innerHTML = card('tut', 'book', 'a.hbTut', 'a.hbTutD') + card('qa', 'qa', 'a.hbQa', 'a.hbQaD') + (fbEnv.cfg ? card('fb', 'mail', 'a.hbFb', navigator.onLine ? 'a.hbFbD' : 'a.fbOff') : ''); };
+  draw(); fbLoad().then(draw); L1.box.addEventListener('click', e => { const k = e.target.closest('[data-hb]')?.dataset.hb; if (!k) return; L1.close(); k === 'tut' ? openTut(0) : k === 'qa' ? openQa() : openFb(); });
+}
+const QA_ACT = ['songs', 'sk', 'order', 'order', '', '', '', 'sched', 'sound', 'sound', 'display', '', 'backup', 'backup'];
+function openQa() {
+  const list = QA[L] || QA.ja, L1 = openSheet(t('a.hbQa'), `<input type="search" class="qaq" placeholder="${esc(t('a.qaFind'))}" aria-label="${esc(t('a.qaFind'))}"><div class="qal">${list.map(([q, a], i) => `<details data-q="${i}"><summary>${q}${ic('chev')}</summary><div>${a}${QA_ACT[i] ? `<button class="q" data-go="${QA_ACT[i]}">${t('a.qaGo.' + QA_ACT[i])}</button>` : ''}</div></details>`).join('')}</div><p class="none" hidden>${t('a.qaNone')}</p>`, {cls: 'help qa', foot: `<button class="q" data-bk>${t('a.hbBack')}</button>${fbEnv.cfg ? `<button class="q" data-fb>${ic('mail')}${t('a.hbFb')}</button>` : ''}`}), box = L1.box;
+  box.querySelector('.qaq').oninput = e => { const w = norm(e.target.value).split(/\s+/).filter(Boolean); let n = 0; box.querySelectorAll('details').forEach((d, i) => { const h = norm(list[i].join(' ').replace(/<[^>]+>/g, '')), ok = w.every(x => h.includes(x)); d.hidden = !ok; n += ok; }); box.querySelector('.none').hidden = n > 0; };
+  box.addEventListener('click', e => { if (e.target.closest('[data-bk]')) { L1.close(); return openHelp(); } if (e.target.closest('[data-fb]')) { L1.close(); return openFb(); } const g = e.target.closest('[data-go]')?.dataset.go; if (!g) return; L1.close(); if (['sound', 'display', 'backup'].includes(g)) openSettings(g); else if (g === 'sched') openSched(); else setView(g); });
+}
+/* フィードバック。送り先は feedback.txt に書いた Google フォーム(事前入力したリンク)。αの版を上げなくても、いつでも変えられる */
+function fbParse(txt) {
+  const u = String(txt || '').match(/https:\/\/docs\.google\.com\/forms\/d\/e\/([\w-]{20,})\/viewform\?\S+/); if (!u) return null;
+  const f = {}, rest = []; for (const [k, v] of new URL(u[0]).searchParams) { if (!/^entry\.\d+$/.test(k)) continue; const r = /種類/.test(v) ? 'type' : /内容/.test(v) ? 'text' : /返信/.test(v) ? 'to' : /端末/.test(v) ? 'info' : null; if (r && !f[r]) f[r] = k; else rest.push(k); }
+  f.text ||= rest[0] || f.type || f.to || f.info; if (!f.text) return null; for (const r of ['type', 'to', 'info']) if (f[r] === f.text) delete f[r]; return {url: `https://docs.google.com/forms/d/e/${u[1]}/formResponse`, f, raw: u[0]};
+}
+fbEnv.cfg = fbParse(LS.get('fbUrl'));
+async function fbLoad() { if (!navigator.onLine) return; try { const r = await fetch('feedback.txt', {cache: 'no-cache'}); if (!r.ok && r.status !== 404) return; fbEnv.cfg = r.ok ? fbParse(await r.text()) : null; fbEnv.cfg ? LS.set('fbUrl', fbEnv.cfg.raw) : LS.del('fbUrl'); } catch {} }
+const fbInfo = () => [`おとばこα ${VERSION}`, navigator.userAgent, `${innerWidth}x${innerHeight} @${devicePixelRatio}`, L, `${S.snd}${S.snd === 'os' ? '/' + S.osMd + '/' + S.osLv : ''}`, matchMedia('(display-mode:standalone)').matches ? 'app' : 'browser'].join(' | ');
+async function fbSend(kind, text, to, info) {
+  const c = fbEnv.cfg, b = new URLSearchParams(), body = [c.f.type ? '' : `【${kind}】`, text, to && !c.f.to ? `返信先: ${to}` : '', info && !c.f.info ? info : ''].filter(Boolean).join('\n'); b.set(c.f.text, body); if (c.f.type) b.set(c.f.type, kind); if (c.f.to) b.set(c.f.to, to); if (c.f.info) b.set(c.f.info, info);
+  const ab = new AbortController(), tm = setTimeout(() => ab.abort(), 15000); try { await fetch(c.url, {method: 'POST', mode: 'no-cors', body: b, signal: ab.signal, credentials: 'omit', referrerPolicy: 'no-referrer'}); } finally { clearTimeout(tm); }
+}
+function openFb() {
+  let d = {}; try { d = JSON.parse(LS.get('fbDraft') || '{}') || {}; } catch {} let kind = +d.k || 0; const KIND = ['不具合', '要望', '感想・その他'];
+  const L1 = openSheet(t('a.hbFb'), `<div class="fbf"><span class="seg fbk" role="group">${[0, 1, 2].map(i => `<button data-k="${i}">${t('a.fbK' + i)}</button>`).join('')}</span><label class="fld"><span>${t('a.fbText')}</span><textarea id="fbT" rows="6" maxlength="2000" autofocus></textarea></label><label class="fld"><span>${t('a.fbTo')}</span><input type="text" id="fbC" maxlength="120" autocomplete="email"></label><label class="fbc"><input type="checkbox" id="fbI" ${d.i === false ? '' : 'checked'}><span>${t('a.fbInfo')}<small></small></span></label><p class="mut">${t('a.fbNote')}</p></div>`, {cls: 'help fb', foot: `<span class="fbs" role="status"></span><button class="pri" data-send>${ic('mail')}${t('a.fbSend')}</button>`}), box = L1.box, q = x => box.querySelector(x), T0 = q('#fbT'), C = q('#fbC'), I = q('#fbI'), st = q('.fbs'), go = q('[data-send]'); let busy = false;
+  T0.value = d.t || ''; C.value = d.c || ''; q('.fbc small').textContent = fbInfo();
+  const save = () => LS.set('fbDraft', JSON.stringify({k: kind, t: T0.value, c: C.value, i: I.checked})), paint = () => { box.querySelectorAll('[data-k]').forEach(b => { const on = +b.dataset.k === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); T0.placeholder = t('a.fbP' + kind); go.disabled = busy || !navigator.onLine || !T0.value.trim(); if (!busy) st.textContent = navigator.onLine ? '' : t('a.fbOffD'); };
+  const net = () => { if (!box.isConnected) { removeEventListener('online', net); removeEventListener('offline', net); return; } paint(); }; addEventListener('online', net); addEventListener('offline', net);
+  box.addEventListener('input', () => { save(); paint(); }); box.addEventListener('click', async e => {
+    const k = e.target.closest('[data-k]'); if (k) { kind = +k.dataset.k; save(); return paint(); } if (!e.target.closest('[data-send]') || go.disabled) return;
+    busy = true; paint(); st.textContent = t('a.fbBusy');
+    try { await fbSend(KIND[kind], T0.value.trim(), C.value.trim(), I.checked ? fbInfo() : ''); LS.del('fbDraft'); logOp(t('a.fbDone')); q('.sb').innerHTML = `<div class="fbok">${ic('check')}<b>${t('a.fbDone')}</b><p>${t('a.fbDoneD')}</p></div>`; q('.sf').innerHTML = `<button class="pri" data-x>${t('close')}</button>`; busy = false; }
+    catch { busy = false; paint(); st.textContent = t('a.fbNg'); }
+  }); paint();
+}
+$('bHelp').onclick = openHelp;
 
 /* ========== 起動 ========== */
 let persistNG = false, storeTxt = '';

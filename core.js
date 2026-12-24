@@ -1,7 +1,7 @@
 // おとばこα 中核(データ・再生・取り込み・バックアップ・変換)。画面は ui.js
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.8';
+const VERSION = '1.0.9';
 
 /* ========== 設定 ==========
    項目の名前は「おとばこ」と同じ。バックアップをどちらの版でも読めるように、αで使わない項目(skin など)も消さずに持っておく */
@@ -104,6 +104,9 @@ const P = {
   link:'<path d="M9.5 14.5 14.5 9.5M8 11l-2.6 2.6a3.5 3.5 0 0 0 5 5L13 16M11 8l2.6-2.6a3.5 3.5 0 0 1 5 5L16 13"/>',
   list:'<path d="M9 6h11M9 12h11M9 18h11"/><circle class="f" cx="4.5" cy="6" r="1.4"/><circle class="f" cx="4.5" cy="12" r="1.4"/><circle class="f" cx="4.5" cy="18" r="1.4"/>',
   rink:'<rect x="3" y="5" width="18" height="14" rx="6"/><path d="M12 5v14"/>', sort:'<path d="M7 5v14M3.8 15.8 7 19l3.2-3.2M13 6h7M13 12h5M13 18h3"/>',
+  book:'<path d="M12 6.5C10 5 7 4.6 3.5 5v13.5c3.500-.4 6.500 0 8.500 1.500 2-1.500 5-1.900 8.500-1.500V5C17 4.600 14 5 12 6.500zM12 6.500V20"/>',
+  qa:'<path d="M4 4.500h16v11.500h-8.500L7 20v-4H4z"/><path d="M10 8.700a2 2 0 1 1 2.800 1.800c-.6.3-.8.600-.8 1.100M12 13.400v.1"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="M4 7.500l8 6 8-6"/>',
   help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.3"/>',
   copy:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16"/>',
   tag:'<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H12l8 8-8 8-8-8z"/><circle cx="8.3" cy="8.3" r="1.2"/>',
@@ -276,7 +279,7 @@ let tracks = [];   // {id,title,file,cats:[分類...],dur,size,added,hash, silCh
 let skaters = [];  // {id,name,club,songs:[trackId],fp,sp}
 let pls = [];      // {id,name,ids:[trackId | 's:'+skaterId],prog,round,cycle}
 let curPl = null;
-const sel = new Set(), skSel = new Set(), plSelSet = new Set(); // 選択中の曲・スケーター・順番(番号)
+const sel = new Set(), skSel = new Set(), plSelSet = new Set(); let pickMode = false; // 選択中の曲・スケーター・順番(番号)と、順番を選ぶモード
 let collapsed = new Set();
 let queue = [], qi = -1, ctx = null;
 let shuffle = false, repeat = 0, order = [];

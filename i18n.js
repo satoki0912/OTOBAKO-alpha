@@ -1,5 +1,5 @@
 // おとばこα ことば(日本語・English・한국어・繁體中文・简体中文)
-self.OBA_I18N_VER = '1.0.8';
+self.OBA_I18N_VER = '1.0.9';
 const I18N = {
 ja: {
   "osel.search": "さがす",
@@ -176,6 +176,7 @@ ja: {
   "delPlT": "プレイリストを削除",
   "playFromTop": "最初から再生",
   "progT": "この巡でスケーターに流す曲",
+  "details": "詳細",
   "editTitle": "曲名を編集",
   "shuffle": "シャッフル",
   "prevT": "前へ",
@@ -413,6 +414,46 @@ ja: {
   "a.restLogOff": "お休みをやめる({n})",
   "a.nPeople": "{n}人",
   "a.allRest": "全員がお休みになっています",
+  "a.pickT": "番号を押すと選べます",
+  "a.pickOne": "{n}番 {x} を選ぶ",
+  "a.pickN": "{n}人を選択中",
+  "a.pick0": "動かす人を選んでください",
+  "a.pickAll": "全員",
+  "a.pickTip": "番号を押すと選べます。名前をつかむと動かせます。",
+  "a.hbT": "ヘルプ",
+  "a.hbTut": "チュートリアル",
+  "a.hbTutD": "実際の画面を見ながら、順番に覚えます。",
+  "a.hbQa": "Q&A",
+  "a.hbQaD": "知りたいことや困ったことから探します。",
+  "a.hbFb": "フィードバックを送る",
+  "a.hbFbD": "不具合や「こうしてほしい」を、開発者に伝えます。",
+  "a.fbOff": "ネットにつながると送れます。",
+  "a.hbBack": "戻る",
+  "a.qaFind": "言葉で探す(例:休み、音)",
+  "a.qaNone": "見つかりませんでした。別の言葉で探してください。",
+  "a.qaGo.songs": "「曲」を開く",
+  "a.qaGo.sk": "「スケーター」を開く",
+  "a.qaGo.order": "順番を見る",
+  "a.qaGo.sched": "予約再生を開く",
+  "a.qaGo.sound": "音質の設定を開く",
+  "a.qaGo.display": "表示の設定を開く",
+  "a.qaGo.backup": "バックアップを開く",
+  "a.fbK0": "不具合",
+  "a.fbK1": "こうしてほしい",
+  "a.fbK2": "感想・その他",
+  "a.fbText": "内容",
+  "a.fbP0": "何をしたときに、どうなりましたか?",
+  "a.fbP1": "どんなときに、何ができると助かりますか?",
+  "a.fbP2": "使ってみて思ったことを教えてください。",
+  "a.fbTo": "返事がほしいときの連絡先(なくても送れます)",
+  "a.fbInfo": "アプリの版と端末の情報もつける",
+  "a.fbNote": "選手の名前や電話番号など、個人の情報は書かないでください。曲やスケーターのデータは送られません。",
+  "a.fbSend": "送る",
+  "a.fbBusy": "送っています…",
+  "a.fbOffD": "いまはネットにつながっていません。書いた内容は残るので、つながったら送れます。",
+  "a.fbDone": "フィードバックを送りました",
+  "a.fbDoneD": "ありがとうございます。よりよいアプリにするために使います。",
+  "a.fbNg": "送れませんでした。ネットのつながりを確かめて、もう一度押してください。書いた内容は残っています。",
   "a.schT": "予約再生",
   "a.schOk": "予約する",
   "a.schTime": "始める時刻",
@@ -566,7 +607,7 @@ ja: {
   "a.log": "履歴",
   "a.pracEnd": "練習を終える",
   "a.help": "使い方",
-  "a.helpD": "実際の画面を見ながら、順番に説明します。",
+  "a.helpD": "チュートリアルと Q&A です。",
   "a.undo": "元に戻す",
   "a.undoT": "順番の変更を元に戻す(Ctrl+Z)",
   "a.undone": "順番を元に戻しました",
@@ -870,6 +911,7 @@ en: {
   "delPlT": "Delete playlist",
   "playFromTop": "Play from top",
   "progT": "Program to play for skaters this round",
+  "details": "Details",
   "editTitle": "Edit title",
   "shuffle": "Shuffle",
   "prevT": "Previous",
@@ -1107,6 +1149,46 @@ en: {
   "a.restLogOff": "Present ({n})",
   "a.nPeople": "{n} skaters",
   "a.allRest": "Everyone is marked absent",
+  "a.pickT": "Press the number to select",
+  "a.pickOne": "Select {n}, {x}",
+  "a.pickN": "{n} selected",
+  "a.pick0": "Choose who to move",
+  "a.pickAll": "All",
+  "a.pickTip": "Press a number to select. Drag a name to move it.",
+  "a.hbT": "Help",
+  "a.hbTut": "Tutorial",
+  "a.hbTutD": "A guided tour of the real screens.",
+  "a.hbQa": "Q&A",
+  "a.hbQaD": "Look up a question or a problem.",
+  "a.hbFb": "Send feedback",
+  "a.hbFbD": "Tell the developer about a problem or an idea.",
+  "a.fbOff": "Available when you are online.",
+  "a.hbBack": "Back",
+  "a.qaFind": "Search (e.g. absent, sound)",
+  "a.qaNone": "Nothing found. Try another word.",
+  "a.qaGo.songs": "Open Songs",
+  "a.qaGo.sk": "Open Skaters",
+  "a.qaGo.order": "Show the order",
+  "a.qaGo.sched": "Open Scheduled start",
+  "a.qaGo.sound": "Open sound settings",
+  "a.qaGo.display": "Open display settings",
+  "a.qaGo.backup": "Open Backup",
+  "a.fbK0": "Problem",
+  "a.fbK1": "Idea",
+  "a.fbK2": "Other",
+  "a.fbText": "Message",
+  "a.fbP0": "What were you doing, and what happened?",
+  "a.fbP1": "When would it help, and what should it do?",
+  "a.fbP2": "Tell us what you thought.",
+  "a.fbTo": "Contact, if you would like a reply (optional)",
+  "a.fbInfo": "Include app version and device details",
+  "a.fbNote": "Please leave out personal details such as skaters’ names. Your songs and skaters are never sent.",
+  "a.fbSend": "Send",
+  "a.fbBusy": "Sending…",
+  "a.fbOffD": "You are offline. Your message is kept, so you can send it once you are online.",
+  "a.fbDone": "Feedback sent",
+  "a.fbDoneD": "Thank you. It helps make the app better.",
+  "a.fbNg": "Could not send. Check your connection and try again. Your message is still here.",
   "a.schT": "Scheduled start",
   "a.schOk": "Schedule",
   "a.schTime": "Start time",
@@ -1260,7 +1342,7 @@ en: {
   "a.log": "Log",
   "a.pracEnd": "End session",
   "a.help": "How to use",
-  "a.helpD": "A short tour of the real screens.",
+  "a.helpD": "The tutorial and Q&A.",
   "a.undo": "Undo",
   "a.undoT": "Undo the last order change (Ctrl+Z)",
   "a.undone": "Order restored",
@@ -1564,6 +1646,7 @@ ko: {
   "delPlT": "재생목록 삭제",
   "playFromTop": "처음부터 재생",
   "progT": "이번 회차에 스케이터에게 틀 곡",
+  "details": "자세히",
   "editTitle": "곡 이름 편집",
   "shuffle": "셔플",
   "prevT": "이전",
@@ -1801,6 +1884,46 @@ ko: {
   "a.restLogOff": "쉼 해제({n})",
   "a.nPeople": "{n}명",
   "a.allRest": "모두 쉼으로 되어 있습니다",
+  "a.pickT": "번호를 누르면 선택됩니다",
+  "a.pickOne": "{n}번 {x} 선택",
+  "a.pickN": "{n}명 선택 중",
+  "a.pick0": "옮길 사람을 고르세요",
+  "a.pickAll": "전체",
+  "a.pickTip": "번호를 누르면 선택, 이름을 잡으면 옮길 수 있습니다.",
+  "a.hbT": "도움말",
+  "a.hbTut": "튜토리얼",
+  "a.hbTutD": "실제 화면을 보며 차례로 익힙니다.",
+  "a.hbQa": "Q&A",
+  "a.hbQaD": "궁금한 점이나 문제로 찾아봅니다.",
+  "a.hbFb": "의견 보내기",
+  "a.hbFbD": "문제점이나 바라는 점을 개발자에게 전합니다.",
+  "a.fbOff": "인터넷에 연결되면 보낼 수 있습니다.",
+  "a.hbBack": "뒤로",
+  "a.qaFind": "단어로 찾기 (예: 쉼, 소리)",
+  "a.qaNone": "찾지 못했습니다. 다른 단어로 찾아보세요.",
+  "a.qaGo.songs": "\"곡\" 열기",
+  "a.qaGo.sk": "\"스케이터\" 열기",
+  "a.qaGo.order": "순서 보기",
+  "a.qaGo.sched": "예약 재생 열기",
+  "a.qaGo.sound": "음질 설정 열기",
+  "a.qaGo.display": "표시 설정 열기",
+  "a.qaGo.backup": "백업 열기",
+  "a.fbK0": "문제",
+  "a.fbK1": "바라는 점",
+  "a.fbK2": "소감·기타",
+  "a.fbText": "내용",
+  "a.fbP0": "무엇을 했을 때 어떻게 되었나요?",
+  "a.fbP1": "언제, 무엇이 되면 도움이 될까요?",
+  "a.fbP2": "써 보고 느낀 점을 알려 주세요.",
+  "a.fbTo": "답장을 원하면 연락처 (선택)",
+  "a.fbInfo": "앱 버전과 기기 정보도 함께 보내기",
+  "a.fbNote": "선수 이름이나 전화번호 같은 개인 정보는 쓰지 마세요. 곡과 스케이터 데이터는 전송되지 않습니다.",
+  "a.fbSend": "보내기",
+  "a.fbBusy": "보내는 중…",
+  "a.fbOffD": "지금은 오프라인입니다. 쓴 내용은 남으니 연결되면 보낼 수 있습니다.",
+  "a.fbDone": "의견을 보냈습니다",
+  "a.fbDoneD": "감사합니다. 더 좋은 앱을 만드는 데 쓰겠습니다.",
+  "a.fbNg": "보내지 못했습니다. 연결을 확인하고 다시 눌러 주세요. 쓴 내용은 남아 있습니다.",
   "a.schT": "예약 재생",
   "a.schOk": "예약",
   "a.schTime": "시작 시각",
@@ -1954,7 +2077,7 @@ ko: {
   "a.log": "기록",
   "a.pracEnd": "연습 종료",
   "a.help": "사용법",
-  "a.helpD": "실제 화면을 보며 차례로 설명합니다.",
+  "a.helpD": "튜토리얼과 Q&A입니다.",
   "a.undo": "실행 취소",
   "a.undoT": "순서 변경 실행 취소 (Ctrl+Z)",
   "a.undone": "순서를 되돌렸습니다",
@@ -2258,6 +2381,7 @@ zht: {
   "delPlT": "刪除播放清單",
   "playFromTop": "從頭播放",
   "progT": "本輪為選手播放的曲目",
+  "details": "詳細",
   "editTitle": "編輯歌名",
   "shuffle": "隨機播放",
   "prevT": "上一首",
@@ -2495,6 +2619,46 @@ zht: {
   "a.restLogOff": "取消缺席({n})",
   "a.nPeople": "{n} 人",
   "a.allRest": "所有人都標記為缺席",
+  "a.pickT": "按號碼即可選取",
+  "a.pickOne": "選取第 {n} 位 {x}",
+  "a.pickN": "已選取 {n} 人",
+  "a.pick0": "請選取要移動的人",
+  "a.pickAll": "全選",
+  "a.pickTip": "按號碼可選取,抓住名字可移動。",
+  "a.hbT": "說明",
+  "a.hbTut": "教學",
+  "a.hbTutD": "配合實際畫面,一步步學會。",
+  "a.hbQa": "Q&A",
+  "a.hbQaD": "從想知道或遇到的問題尋找答案。",
+  "a.hbFb": "傳送意見",
+  "a.hbFbD": "把問題或希望告訴開發者。",
+  "a.fbOff": "連上網路後即可傳送。",
+  "a.hbBack": "返回",
+  "a.qaFind": "搜尋(例:缺席、聲音)",
+  "a.qaNone": "找不到。請換個詞再試。",
+  "a.qaGo.songs": "開啟「歌曲」",
+  "a.qaGo.sk": "開啟「選手」",
+  "a.qaGo.order": "查看順序",
+  "a.qaGo.sched": "開啟預約播放",
+  "a.qaGo.sound": "開啟音質設定",
+  "a.qaGo.display": "開啟顯示設定",
+  "a.qaGo.backup": "開啟備份",
+  "a.fbK0": "問題",
+  "a.fbK1": "希望",
+  "a.fbK2": "感想・其他",
+  "a.fbText": "內容",
+  "a.fbP0": "做了什麼操作、發生了什麼事?",
+  "a.fbP1": "在什麼情況下,希望能做到什麼?",
+  "a.fbP2": "請告訴我們使用後的感想。",
+  "a.fbTo": "需要回覆時的聯絡方式(可不填)",
+  "a.fbInfo": "附上應用程式版本與裝置資訊",
+  "a.fbNote": "請勿填寫選手姓名、電話等個人資料。歌曲與選手資料不會被傳送。",
+  "a.fbSend": "傳送",
+  "a.fbBusy": "傳送中…",
+  "a.fbOffD": "目前沒有網路。內容會保留,連上後即可傳送。",
+  "a.fbDone": "已傳送意見",
+  "a.fbDoneD": "謝謝。我們會用來改進應用程式。",
+  "a.fbNg": "無法傳送。請確認網路後再試一次,內容仍保留。",
   "a.schT": "預約播放",
   "a.schOk": "預約",
   "a.schTime": "開始時間",
@@ -2648,7 +2812,7 @@ zht: {
   "a.log": "紀錄",
   "a.pracEnd": "結束練習",
   "a.help": "使用說明",
-  "a.helpD": "配合實際畫面依序說明。",
+  "a.helpD": "教學與 Q&A。",
   "a.undo": "復原",
   "a.undoT": "復原順序變更(Ctrl+Z)",
   "a.undone": "已復原順序",
@@ -2952,6 +3116,7 @@ zhs: {
   "delPlT": "删除播放列表",
   "playFromTop": "从头播放",
   "progT": "本轮为选手播放的曲目",
+  "details": "详细",
   "editTitle": "编辑歌名",
   "shuffle": "随机播放",
   "prevT": "上一首",
@@ -3189,6 +3354,46 @@ zhs: {
   "a.restLogOff": "取消缺席({n})",
   "a.nPeople": "{n} 人",
   "a.allRest": "所有人都标记为缺席",
+  "a.pickT": "按号码即可选择",
+  "a.pickOne": "选择第 {n} 位 {x}",
+  "a.pickN": "已选择 {n} 人",
+  "a.pick0": "请选择要移动的人",
+  "a.pickAll": "全选",
+  "a.pickTip": "按号码可选择,抓住名字可移动。",
+  "a.hbT": "帮助",
+  "a.hbTut": "教程",
+  "a.hbTutD": "结合实际画面,一步步学会。",
+  "a.hbQa": "Q&A",
+  "a.hbQaD": "从想知道或遇到的问题寻找答案。",
+  "a.hbFb": "发送反馈",
+  "a.hbFbD": "把问题或希望告诉开发者。",
+  "a.fbOff": "联网后即可发送。",
+  "a.hbBack": "返回",
+  "a.qaFind": "搜索(例:缺席、声音)",
+  "a.qaNone": "没有找到。请换个词再试。",
+  "a.qaGo.songs": "打开“歌曲”",
+  "a.qaGo.sk": "打开“选手”",
+  "a.qaGo.order": "查看顺序",
+  "a.qaGo.sched": "打开预约播放",
+  "a.qaGo.sound": "打开音质设置",
+  "a.qaGo.display": "打开显示设置",
+  "a.qaGo.backup": "打开备份",
+  "a.fbK0": "问题",
+  "a.fbK1": "希望",
+  "a.fbK2": "感想・其他",
+  "a.fbText": "内容",
+  "a.fbP0": "做了什么操作、发生了什么?",
+  "a.fbP1": "在什么情况下,希望能做到什么?",
+  "a.fbP2": "请告诉我们使用后的感想。",
+  "a.fbTo": "需要回复时的联系方式(可不填)",
+  "a.fbInfo": "附上应用版本与设备信息",
+  "a.fbNote": "请勿填写选手姓名、电话等个人信息。歌曲与选手数据不会被发送。",
+  "a.fbSend": "发送",
+  "a.fbBusy": "发送中…",
+  "a.fbOffD": "当前没有网络。内容会保留,联网后即可发送。",
+  "a.fbDone": "已发送反馈",
+  "a.fbDoneD": "谢谢。我们会用来改进应用。",
+  "a.fbNg": "无法发送。请确认网络后再试一次,内容仍保留。",
   "a.schT": "预约播放",
   "a.schOk": "预约",
   "a.schTime": "开始时间",
@@ -3342,7 +3547,7 @@ zhs: {
   "a.log": "记录",
   "a.pracEnd": "结束练习",
   "a.help": "使用说明",
-  "a.helpD": "结合实际画面依次说明。",
+  "a.helpD": "教程与 Q&A。",
   "a.undo": "撤销",
   "a.undoT": "撤销顺序更改(Ctrl+Z)",
   "a.undone": "已还原顺序",
@@ -3493,11 +3698,11 @@ const TUT = {
   ],
   [
    "4. 順番を入れ替える",
-   "<p>行をつかんで動かします。タッチのときは右端の点々をつかみます。</p><p>行を押すと下に<b>次にする・先頭へ・外す</b>などのボタンが出ます。何人か選んで、まとめて動かせます。</p><p>まちがえたら、上の<b>元に戻す</b>で戻せます。行を2回続けて押すと、そこから再生します。</p>"
+   "<p>名前のところをつかんで、上下に動かします。スマホでは、名前を少し長く押すか、右端の点々をつかみます。</p><b>番号</b>を押すと、全員の番号がチェックボックスに変わります。何人か選んで、<b>次にする・先頭へ・外す</b>などをまとめてできます。終わったら「完了」を押します。<p>まちがえたら、上の<b>元に戻す</b>で戻せます。名前を2回続けて押すと、そこから再生します。</p>"
   ],
   [
    "5. 巡と終わりの時刻",
-   "<p>最後まで流れて先頭に戻るたびに、FPとSPが入れ替わります。順番の上の大きな <b>FP|SP</b> を押すと、全員の曲が一度に入れ替わります。</p><p>左の曲名の横にある FP・SP は、いまの人の曲だけをその1回だけ切り替えます。</p><p>右には<b>終わる時刻</b>が出ます。行を1つ選ぶと、その人までの時刻に変わります。</p><p>行を選んで「その他」→<b>「1巡を◯番までにする」</b>で、くり返す範囲を決められます。巡を続けて流すには、くり返しを「全体」にします。</p>"
+   "<p>最後まで流れて先頭に戻るたびに、FPとSPが入れ替わります。順番の上の大きな <b>FP|SP</b> を押すと、全員の曲が一度に入れ替わります。</p><p>左の曲名の横にある FP・SP は、いまの人の曲だけをその1回だけ切り替えます。</p><p>右には<b>終わる時刻</b>が出ます。番号を押して1人選ぶと、その人までの時刻に変わります。</p><p>1人選んで「その他」→<b>「1巡を◯番までにする」</b>で、くり返す範囲を決められます。巡を続けて流すには、くり返しを「全体」にします。</p>"
   ],
   [
    "6. 流す",
@@ -3531,11 +3736,11 @@ const TUT = {
   ],
   [
    "4. Change the order",
-   "<p>Drag a row. On touch screens, hold the dots at its right end.</p><p>Press a row to get buttons such as <b>Play next, To top, Remove</b>. You can move several at once.</p><p>Use <b>Undo</b> at the top if you slip. Double-click a row to play from there.</p>"
+   "<p>Drag a name up or down. On a phone, hold the name for a moment, or use the dots at the right end.</p><p>Press a <b>number</b> and every number turns into a checkbox. Choose several skaters, then <b>Play next, To top, Remove</b> and more. Press Done when finished.</p><p>Use <b>Undo</b> at the top if you slip. Double-click a name to play from there.</p>"
   ],
   [
    "5. Rounds and finish time",
-   "<p>Each time the order ends and starts again, FP and SP swap. Press the large <b>FP|SP</b> above the order to switch everyone at once.</p><p>The FP and SP by the song title switch only the current skater, this time only.</p><p>The <b>finish time</b> is on the right. Select one row to see the time up to that skater.</p><p>Select a row, then More → <b>End the round at…</b> to limit the round. Set Repeat to All to keep going.</p>"
+   "<p>Each time the order ends and starts again, FP and SP swap. Press the large <b>FP|SP</b> above the order to switch everyone at once.</p><p>The FP and SP by the song title switch only the current skater, this time only.</p><p>The <b>finish time</b> is on the right. Press a number to select one skater and see the time up to them.</p><p>Select one skater, then More → <b>End the round at…</b> to limit the round. Set Repeat to All to keep going.</p>"
   ],
   [
    "6. Play",
@@ -3569,11 +3774,11 @@ const TUT = {
   ],
   [
    "4. 순서 바꾸기",
-   "<p>행을 잡고 움직입니다. 터치일 때는 오른쪽 끝의 점을 잡습니다.</p><p>행을 누르면 아래에 <b>다음으로·맨 앞·빼기</b> 등의 버튼이 나옵니다. 여러 명을 한꺼번에 옮길 수 있습니다.</p><p>실수하면 위의 <b>실행 취소</b>를 누르세요. 행을 두 번 연속 누르면 거기서부터 재생합니다.</p>"
+   "<p>이름을 잡고 위아래로 움직입니다. 스마트폰에서는 이름을 조금 길게 누르거나 오른쪽 끝의 점을 잡습니다.</p><b>번호</b>를 누르면 모든 번호가 체크박스로 바뀝니다. 여러 명을 골라 <b>다음으로·맨 앞·빼기</b> 등을 한꺼번에 할 수 있습니다. 끝나면 \"완료\"를 누릅니다.<p>실수하면 위의 <b>실행 취소</b>를 누르세요. 이름을 두 번 연속 누르면 거기서부터 재생합니다.</p>"
   ],
   [
    "5. 회차와 종료 시각",
-   "<p>끝까지 재생하고 처음으로 돌아갈 때마다 FP와 SP가 바뀝니다. 순서 위의 큰 <b>FP|SP</b>를 누르면 모두의 곡이 한 번에 바뀝니다.</p><p>왼쪽 곡 이름 옆의 FP·SP는 지금 사람의 곡만 이번 한 번 바꿉니다.</p><p>오른쪽에 <b>종료 시각</b>이 나옵니다. 행을 하나 고르면 그 사람까지의 시각이 됩니다.</p><p>행을 고르고 \"더 보기\"에서 <b>한 바퀴의 범위</b>를 정할 수 있습니다. 계속 돌리려면 반복을 \"전체\"로 하세요.</p>"
+   "<p>끝까지 재생하고 처음으로 돌아갈 때마다 FP와 SP가 바뀝니다. 순서 위의 큰 <b>FP|SP</b>를 누르면 모두의 곡이 한 번에 바뀝니다.</p><p>왼쪽 곡 이름 옆의 FP·SP는 지금 사람의 곡만 이번 한 번 바꿉니다.</p><p>오른쪽에 <b>종료 시각</b>이 나옵니다. 번호를 눌러 한 명을 고르면 그 사람까지의 시각이 됩니다.</p><p>한 명을 고르고 \"더 보기\"에서 <b>한 바퀴의 범위</b>를 정할 수 있습니다. 계속 돌리려면 반복을 \"전체\"로 하세요.</p>"
   ],
   [
    "6. 재생",
@@ -3607,11 +3812,11 @@ const TUT = {
   ],
   [
    "4. 調整順序",
-   "<p>抓住列移動。觸控時請抓右端的點。</p><p>按一下列,下方會出現<b>排下一個、移到最前、移除</b>等按鈕,可一次移動多人。</p><p>弄錯時按上方的<b>復原</b>。連按兩下列,就從那裡播放。</p>"
+   "<p>抓住名字上下移動。手機上請稍微長按名字,或抓右端的點。</p><p>按<b>號碼</b>後,所有號碼會變成核取方塊。可選取多人,一起<b>排下一個、移到最前、移除</b>等。結束後按「完成」。</p><p>弄錯時按上方的<b>復原</b>。連按兩下名字,就從那裡播放。</p>"
   ],
   [
    "5. 輪次與結束時間",
-   "<p>每次播完回到開頭,FP 與 SP 會互換。按播放順序上方的大 <b>FP|SP</b>,所有人的歌曲會一次切換。</p><p>左側歌名旁的 FP、SP 只切換目前選手這一次的歌曲。</p><p>右側顯示<b>結束時間</b>。選一列就會顯示到該選手為止的時間。</p><p>選一列後在「更多」可設定<b>一輪到第幾位</b>。要連續播放請將重複設為「全部」。</p>"
+   "<p>每次播完回到開頭,FP 與 SP 會互換。按播放順序上方的大 <b>FP|SP</b>,所有人的歌曲會一次切換。</p><p>左側歌名旁的 FP、SP 只切換目前選手這一次的歌曲。</p><p>右側顯示<b>結束時間</b>。按號碼選取一人,就會顯示到該選手為止的時間。</p><p>選取一人後在「更多」可設定<b>一輪到第幾位</b>。要連續播放請將重複設為「全部」。</p>"
   ],
   [
    "6. 播放",
@@ -3645,11 +3850,11 @@ const TUT = {
   ],
   [
    "4. 调整顺序",
-   "<p>抓住行移动。触控时请抓右端的点。</p><p>按一下行,下方会出现<b>排下一个、移到最前、移除</b>等按钮,可一次移动多人。</p><p>弄错时按上方的<b>撤销</b>。连按两下行,就从那里播放。</p>"
+   "<p>抓住名字上下移动。手机上请稍微长按名字,或抓右端的点。</p><p>按<b>号码</b>后,所有号码会变成复选框。可选择多人,一起<b>排下一个、移到最前、移除</b>等。结束后按“完成”。</p><p>弄错时按上方的<b>撤销</b>。连按两下名字,就从那里播放。</p>"
   ],
   [
    "5. 轮次与结束时间",
-   "<p>每次播完回到开头,FP 与 SP 会互换。按播放顺序上方的大 <b>FP|SP</b>,所有人的歌曲会一次切换。</p><p>左侧歌名旁的 FP、SP 只切换当前选手这一次的歌曲。</p><p>右侧显示<b>结束时间</b>。选一行就会显示到该选手为止的时间。</p><p>选一行后在“更多”可设置<b>一轮到第几位</b>。要连续播放请将重复设为“全部”。</p>"
+   "<p>每次播完回到开头,FP 与 SP 会互换。按播放顺序上方的大 <b>FP|SP</b>,所有人的歌曲会一次切换。</p><p>左侧歌名旁的 FP、SP 只切换当前选手这一次的歌曲。</p><p>右侧显示<b>结束时间</b>。按号码选择一人,就会显示到该选手为止的时间。</p><p>选择一人后在“更多”可设置<b>一轮到第几位</b>。要连续播放请将重复设为“全部”。</p>"
   ],
   [
    "6. 播放",
@@ -3662,6 +3867,299 @@ const TUT = {
   [
    "8. 设置与备份",
    "<p>齿轮中可更改音质、文字大小、键盘等。</p><p>歌曲、选手、播放列表与同一设备的 Otobaco 是<b>相同的数据</b>,在任一方修改都会反映到两边。</p><b>备份</b>文件也能在两边使用。"
+  ]
+ ]
+};
+// Q&A [質問, 答え]
+const QA = {
+ "ja": [
+  [
+   "曲を入れるには?",
+   "<p>「曲」を開き、<b>曲を取り込む</b>を押します。ファイル、フォルダ、スマホから選べます。</p><p>MP3、M4A、WAV などの、よくある音楽ファイルに対応しています。</p>"
+  ],
+  [
+   "だれの曲かを決めるには?",
+   "<p>「スケーター」でその人の行を開き、<b>曲を登録</b>を押します。</p><p>曲の右の <b>FP</b>・<b>SP</b> を押すと、どちらで流すかが決まります。</p>"
+  ],
+  [
+   "順番を並べ替えるには?",
+   "<p>名前のところをつかんで、上下に動かします。</p><p>スマホでは、名前を少し長く押してから動かします。右端の点々をつかむと、すぐに動きます。</p>"
+  ],
+  [
+   "何人かまとめて動かす・外すには?",
+   "<p><b>番号</b>を押します。全員の番号がチェックボックスに変わるので、選んでから下のボタンを押します。</p><p>終わったら「完了」を押します。</p>"
+  ],
+  [
+   "FP と SP を切り替えるには?",
+   "<p>全員まとめて替えるときは、順番の上の大きな <b>FP|SP</b> を押します。</p><p>いまの人だけ替えるときは、曲名の横の FP・SP を押します。替わるのはその1回だけです。</p>"
+  ],
+  [
+   "今日だけ休みの人がいるときは?",
+   "<p>番号を押してその人を選び、<b>お休み</b>を押します。順番に残したまま飛ばします。</p><p>練習モードでは、行の<b>休み</b>を押します。次の日には自動で元に戻ります。</p>"
+  ],
+  [
+   "まちがえて動かした・外したときは?",
+   "<p>順番の上にある<b>元に戻す</b>(曲がった矢印)を押します。何回でも戻せます。</p>"
+  ],
+  [
+   "決まった時刻に自動で始めるには?",
+   "<p>時計のボタンの<b>予約再生</b>で、時刻を入れます。</p><p>アプリは開いたままにしてください。閉じていると始まりません。</p>"
+  ],
+  [
+   "音が出ない・小さいときは?",
+   "<p>画面右下の音量と、端末の音量を確かめます。Bluetooth のスピーカーなら、つながっている相手も確かめます。</p><p>iPhone では、横の消音スイッチも見てください。</p>"
+  ],
+  [
+   "会場で響いて聞き取りにくいときは?",
+   "<p>音質の設定で、OTOBAKO sound の <b>RINK CLEAR</b> を選びます。</p><p>スマホや小さなスピーカーで鳴らすときは <b>POCKET POWER</b> が向いています。</p>"
+  ],
+  [
+   "途中で画面が消えてしまうときは?",
+   "<p>表示の設定で<b>画面をつけたままにする</b>をオンにします。</p><p>端末の省電力モードが入っていると、消えることがあります。</p>"
+  ],
+  [
+   "ネットがなくても使える?",
+   "<p>使えます。一度ネットにつないで開いておけば、そのあとはネットなしで動きます。</p><p>曲も端末の中にあるので、通信は使いません。</p>"
+  ],
+  [
+   "ほかの端末へ移すには?",
+   "<p><b>バックアップ</b>でファイルを作り、新しい端末の「復元」で読み込みます。曲・スケーター・順番がまとめて移ります。</p>"
+  ],
+  [
+   "曲やデータはどこにある? 消えることはある?",
+   "<p>すべてこの端末のブラウザの中にあります。外には送られません。</p><p>ブラウザの「閲覧データの削除」でサイトのデータを消すと、曲も消えます。ときどきバックアップを作っておくと安心です。</p>"
+  ]
+ ],
+ "en": [
+  [
+   "How do I add songs?",
+   "<p>Open Songs and press <b>Import songs</b>. Choose files, a folder or a phone.</p><p>Common music files such as MP3, M4A and WAV work.</p>"
+  ],
+  [
+   "How do I set whose song it is?",
+   "<p>In Skaters, open the skater’s row and press <b>Add songs</b>.</p><p>Press <b>FP</b> or <b>SP</b> beside a song to set which program it is for.</p>"
+  ],
+  [
+   "How do I change the order?",
+   "<p>Drag a name up or down.</p><p>On a phone, hold the name for a moment first. The dots at the right end move at once.</p>"
+  ],
+  [
+   "How do I move or remove several people?",
+   "<p>Press a <b>number</b>. Every number becomes a checkbox. Choose people, then use the buttons below.</p><p>Press Done when finished.</p>"
+  ],
+  [
+   "How do I switch between FP and SP?",
+   "<p>For everyone, press the large <b>FP|SP</b> above the order.</p><p>For the current skater only, press FP or SP beside the song title. It applies this one time.</p>"
+  ],
+  [
+   "Someone is absent today",
+   "<p>Press their number, then <b>Absent</b>. They stay in the order but are skipped.</p><p>In session mode, press <b>Skip</b> on their row. It clears itself the next day.</p>"
+  ],
+  [
+   "I moved or removed someone by mistake",
+   "<p>Press <b>Undo</b>, the curved arrow above the order. You can go back several steps.</p>"
+  ],
+  [
+   "Can it start by itself at a set time?",
+   "<p>Yes. Use <b>Scheduled start</b>, the clock button, and enter a time.</p><p>Keep the app open. It cannot start when closed.</p>"
+  ],
+  [
+   "There is no sound, or it is too quiet",
+   "<p>Check the volume at the bottom right and the volume of your device. With Bluetooth, check which speaker is connected.</p><p>On an iPhone, check the silent switch too.</p>"
+  ],
+  [
+   "The rink echoes and the music is hard to hear",
+   "<p>In sound settings, choose <b>RINK CLEAR</b> under OTOBAKO sound.</p><p>For a phone or a small speaker, <b>POCKET POWER</b> suits better.</p>"
+  ],
+  [
+   "The screen turns off during a session",
+   "<p>In display settings, turn on <b>Keep the screen on</b>.</p><p>A battery saver on the device may still turn it off.</p>"
+  ],
+  [
+   "Does it work without internet?",
+   "<p>Yes. Open it once while online; after that it runs offline.</p><p>Songs are stored on the device, so no data is used.</p>"
+  ],
+  [
+   "How do I move to another device?",
+   "<p>Make a file in <b>Backup</b>, then use Restore on the new device. Songs, skaters and orders all move together.</p>"
+  ],
+  [
+   "Where is my data? Can it disappear?",
+   "<p>Everything is inside this browser on this device. Nothing is sent out.</p><p>Clearing site data in the browser also deletes your songs, so make a backup now and then.</p>"
+  ]
+ ],
+ "ko": [
+  [
+   "곡을 넣으려면?",
+   "<p>\"곡\"을 열고 <b>곡 가져오기</b>를 누릅니다. 파일, 폴더, 스마트폰에서 고를 수 있습니다.</p><p>MP3, M4A, WAV 등 흔한 음악 파일을 지원합니다.</p>"
+  ],
+  [
+   "누구의 곡인지 정하려면?",
+   "<p>\"스케이터\"에서 그 사람의 행을 열고 <b>곡 등록</b>을 누릅니다.</p><p>곡 오른쪽의 <b>FP</b>·<b>SP</b>를 누르면 어느 쪽으로 틀지 정해집니다.</p>"
+  ],
+  [
+   "순서를 바꾸려면?",
+   "<p>이름을 잡고 위아래로 움직입니다.</p><p>스마트폰에서는 이름을 조금 길게 누른 뒤 움직입니다. 오른쪽 끝의 점을 잡으면 바로 움직입니다.</p>"
+  ],
+  [
+   "여러 명을 한꺼번에 옮기거나 빼려면?",
+   "<p><b>번호</b>를 누릅니다. 모든 번호가 체크박스로 바뀌면 고른 뒤 아래 버튼을 누릅니다.</p><p>끝나면 \"완료\"를 누릅니다.</p>"
+  ],
+  [
+   "FP와 SP를 바꾸려면?",
+   "<p>모두 한 번에 바꿀 때는 순서 위의 큰 <b>FP|SP</b>를 누릅니다.</p><p>지금 사람만 바꿀 때는 곡 이름 옆의 FP·SP를 누릅니다. 이번 한 번만 바뀝니다.</p>"
+  ],
+  [
+   "오늘만 쉬는 사람이 있으면?",
+   "<p>번호를 눌러 그 사람을 고르고 <b>쉼</b>을 누릅니다. 순서에 남긴 채 건너뜁니다.</p><p>연습 모드에서는 행의 <b>쉼</b>을 누릅니다. 다음 날에는 자동으로 돌아옵니다.</p>"
+  ],
+  [
+   "실수로 옮기거나 뺐다면?",
+   "<p>순서 위의 <b>실행 취소</b>(굽은 화살표)를 누릅니다. 여러 번 되돌릴 수 있습니다.</p>"
+  ],
+  [
+   "정한 시각에 자동으로 시작하려면?",
+   "<p>시계 버튼의 <b>예약 재생</b>에서 시각을 넣습니다.</p><p>앱은 열어 두세요. 닫혀 있으면 시작되지 않습니다.</p>"
+  ],
+  [
+   "소리가 안 나거나 작다면?",
+   "<p>화면 오른쪽 아래의 음량과 기기의 음량을 확인합니다. 블루투스라면 연결된 스피커도 확인합니다.</p><p>iPhone은 옆면의 무음 스위치도 확인하세요.</p>"
+  ],
+  [
+   "링크가 울려서 듣기 어렵다면?",
+   "<p>음질 설정의 OTOBAKO sound에서 <b>RINK CLEAR</b>를 고릅니다.</p><p>스마트폰이나 작은 스피커에는 <b>POCKET POWER</b>가 알맞습니다.</p>"
+  ],
+  [
+   "도중에 화면이 꺼진다면?",
+   "<p>표시 설정에서 <b>화면 켜 두기</b>를 켭니다.</p><p>기기의 절전 모드가 켜져 있으면 꺼질 수 있습니다.</p>"
+  ],
+  [
+   "인터넷 없이도 쓸 수 있나요?",
+   "<p>네. 인터넷에 연결해 한 번 열어 두면 그 뒤로는 없이도 됩니다.</p><p>곡도 기기 안에 있어 데이터를 쓰지 않습니다.</p>"
+  ],
+  [
+   "다른 기기로 옮기려면?",
+   "<p><b>백업</b>에서 파일을 만들고 새 기기의 \"복원\"에서 불러옵니다. 곡·스케이터·순서가 함께 옮겨집니다.</p>"
+  ],
+  [
+   "데이터는 어디에 있나요? 사라질 수 있나요?",
+   "<p>모두 이 기기의 브라우저 안에 있습니다. 밖으로 보내지 않습니다.</p><p>브라우저에서 사이트 데이터를 지우면 곡도 사라집니다. 가끔 백업을 만들어 두세요.</p>"
+  ]
+ ],
+ "zht": [
+  [
+   "如何加入歌曲?",
+   "<p>開啟「歌曲」,按<b>匯入歌曲</b>。可從檔案、資料夾或手機選擇。</p><p>支援 MP3、M4A、WAV 等常見音樂檔。</p>"
+  ],
+  [
+   "如何設定是誰的歌曲?",
+   "<p>在「選手」中開啟該選手的列,按<b>登錄歌曲</b>。</p><p>按歌曲右側的 <b>FP</b>、<b>SP</b>,即可決定用於哪一項。</p>"
+  ],
+  [
+   "如何調整順序?",
+   "<p>抓住名字上下移動。</p><p>手機上請先稍微長按名字再移動。抓右端的點可立即移動。</p>"
+  ],
+  [
+   "如何一次移動或移除多人?",
+   "<p>按<b>號碼</b>。所有號碼會變成核取方塊,選好後按下方按鈕。</p><p>結束後按「完成」。</p>"
+  ],
+  [
+   "如何切換 FP 與 SP?",
+   "<p>要全部切換,按順序上方的大 <b>FP|SP</b>。</p><p>只切換目前選手時,按歌名旁的 FP、SP,只對這一次有效。</p>"
+  ],
+  [
+   "有人今天缺席怎麼辦?",
+   "<p>按號碼選取該選手,再按<b>缺席</b>。會保留在順序中並跳過。</p><p>練習模式中,按該列的<b>缺席</b>。隔天會自動恢復。</p>"
+  ],
+  [
+   "不小心移動或移除了怎麼辦?",
+   "<p>按順序上方的<b>復原</b>(彎曲箭頭)。可連續復原多次。</p>"
+  ],
+  [
+   "如何在指定時間自動開始?",
+   "<p>在時鐘按鈕的<b>預約播放</b>輸入時間。</p><p>請保持應用程式開啟,關閉時不會開始。</p>"
+  ],
+  [
+   "沒有聲音或太小聲?",
+   "<p>請確認畫面右下的音量與裝置音量。使用藍牙時,也請確認連接的喇叭。</p><p>iPhone 請一併確認側邊的靜音開關。</p>"
+  ],
+  [
+   "場地迴響大,聽不清楚?",
+   "<p>在音質設定的 OTOBAKO sound 中選擇 <b>RINK CLEAR</b>。</p><p>用手機或小型喇叭播放時,<b>POCKET POWER</b> 較適合。</p>"
+  ],
+  [
+   "中途螢幕會關閉?",
+   "<p>在顯示設定中開啟<b>保持畫面開啟</b>。</p><p>若裝置開啟省電模式,仍可能關閉。</p>"
+  ],
+  [
+   "沒有網路也能用嗎?",
+   "<p>可以。連網開啟一次後,之後不需網路也能運作。</p><p>歌曲存在裝置中,不會使用流量。</p>"
+  ],
+  [
+   "如何移到其他裝置?",
+   "<p>在<b>備份</b>建立檔案,再到新裝置用「還原」讀取。歌曲、選手、順序會一起移過去。</p>"
+  ],
+  [
+   "資料存在哪裡?會消失嗎?",
+   "<p>全部存在這台裝置的瀏覽器中,不會傳到外部。</p><p>若在瀏覽器清除網站資料,歌曲也會消失。建議定期備份。</p>"
+  ]
+ ],
+ "zhs": [
+  [
+   "如何加入歌曲?",
+   "<p>打开“歌曲”,按<b>导入歌曲</b>。可从文件、文件夹或手机选择。</p><p>支持 MP3、M4A、WAV 等常见音乐文件。</p>"
+  ],
+  [
+   "如何设置是谁的歌曲?",
+   "<p>在“选手”中打开该选手的行,按<b>登记歌曲</b>。</p><p>按歌曲右侧的 <b>FP</b>、<b>SP</b>,即可决定用于哪一项。</p>"
+  ],
+  [
+   "如何调整顺序?",
+   "<p>抓住名字上下移动。</p><p>手机上请先稍微长按名字再移动。抓右端的点可立即移动。</p>"
+  ],
+  [
+   "如何一次移动或移除多人?",
+   "<p>按<b>号码</b>。所有号码会变成复选框,选好后按下方按钮。</p><p>结束后按“完成”。</p>"
+  ],
+  [
+   "如何切换 FP 与 SP?",
+   "<p>要全部切换,按顺序上方的大 <b>FP|SP</b>。</p><p>只切换当前选手时,按歌名旁的 FP、SP,只对这一次有效。</p>"
+  ],
+  [
+   "有人今天缺席怎么办?",
+   "<p>按号码选择该选手,再按<b>缺席</b>。会保留在顺序中并跳过。</p><p>练习模式中,按该行的<b>缺席</b>。第二天会自动恢复。</p>"
+  ],
+  [
+   "不小心移动或移除了怎么办?",
+   "<p>按顺序上方的<b>撤销</b>(弯曲箭头)。可连续撤销多次。</p>"
+  ],
+  [
+   "如何在指定时间自动开始?",
+   "<p>在时钟按钮的<b>预约播放</b>输入时间。</p><p>请保持应用打开,关闭时不会开始。</p>"
+  ],
+  [
+   "没有声音或太小声?",
+   "<p>请确认屏幕右下的音量与设备音量。使用蓝牙时,也请确认连接的音箱。</p><p>iPhone 请一并确认侧边的静音开关。</p>"
+  ],
+  [
+   "场地回响大,听不清楚?",
+   "<p>在音质设置的 OTOBAKO sound 中选择 <b>RINK CLEAR</b>。</p><p>用手机或小型音箱播放时,<b>POCKET POWER</b> 更适合。</p>"
+  ],
+  [
+   "中途屏幕会关闭?",
+   "<p>在显示设置中打开<b>保持屏幕常亮</b>。</p><p>若设备开启省电模式,仍可能关闭。</p>"
+  ],
+  [
+   "没有网络也能用吗?",
+   "<p>可以。联网打开一次后,之后不需网络也能运行。</p><p>歌曲存在设备中,不会使用流量。</p>"
+  ],
+  [
+   "如何移到其他设备?",
+   "<p>在<b>备份</b>创建文件,再到新设备用“恢复”读取。歌曲、选手、顺序会一起移过去。</p>"
+  ],
+  [
+   "数据存在哪里?会消失吗?",
+   "<p>全部存在这台设备的浏览器中,不会传到外部。</p><p>若在浏览器清除网站数据,歌曲也会消失。建议定期备份。</p>"
   ]
  ]
 };
