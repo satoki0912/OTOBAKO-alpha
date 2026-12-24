@@ -201,7 +201,7 @@ function renderStage() {
   if (empty) {
     now.className = 'first'; after.innerHTML = ''; $('rink').dataset.pg = ''; $('stage').classList.add('solo');
     now.innerHTML = `<h1>${t('a.firstT')}</h1><p>${t('a.firstD')}</p><div class="fb"><button class="pri big" data-a="files">${ic('add')}${t('a.impFiles')}</button>
-      <button class="q big" data-a="restore">${ic('backup')}${t('a.fromBackup')}</button></div><p class="bkmsg" id="bkMsg" aria-live="polite"></p><div class="bkprog" id="bkProgW" hidden><i class="bkbar"><i id="bkBar"></i></i></div>`;
+      <button class="q big" data-a="restore">${ic('backup')}${t('a.fromBackup')}</button></div><p class="bkmsg" aria-live="polite"></p><div class="bkprog" hidden><i class="bkbar"><i></i></i></div>`; bkPaint();
     return;
   }
   let up = upcoming(3), cur = null, lab = '', idle = false;
@@ -1277,7 +1277,7 @@ function renderSetBody() {
       + setRow(t('bk.imp'), t('a.bkImpD'), `<button class="q" data-act="bkPick">${ic('folder')}${t('bk.pick')}</button><button class="q" data-act="bkCheck">${ic('shield')}${t('bk.check')}</button>`)
       + setRow(t('a.shareT'), t('a.shareD'), '')
       + (old ? setRow(t('a.oldT'), t(old.any ? 'a.oldD' : 'a.oldD0', old), (old.any ? `<button class="q" data-act="oldAdd">${ic('add')}${t('a.oldAdd')}</button>` : '') + `<button class="q" data-act="oldDel">${ic('trash')}${t('a.del')}</button>`) : '')
-      + `<div class="bkprog" id="bkProgW" hidden><i class="bkbar"><i id="bkBar"></i></i><button class="q sm" data-act="bkCancel">${t('bk.cancel')}</button></div><p class="bkmsg" id="bkMsg" aria-live="polite"></p>`;
+      + `<div class="bkprog" hidden><i class="bkbar"><i></i></i><button class="q sm" data-act="bkCancel">${t('bk.cancel')}</button></div><p class="bkmsg" aria-live="polite"></p>`;
     if (it.type === 'prac') { const s = readSessions(); return s.length ? setRow(t('prac.hist'), s.slice(-5).reverse().map(x => `${esc(new Date(x.t0).toLocaleString(LOCALE[L]))}　${t('prac.min', {n: Math.round((x.t1 - x.t0) / 60000)})}`).join('<br>'), '') : ''; }
     if (it.type === 'diag') return `<div id="diagBody"><p class="set-d">${t('diag.loading')}</p></div>`;
     if (it.type === 'about') return setRow(t('appName'), `${t('version')} ${VERSION}`, '') + setRow(t('a.help'), t('a.helpD'), `<button class="q" data-act="tut">${t('open')}</button>`) + setRow(t('storage'), esc(storeTxt), '');
@@ -1291,7 +1291,7 @@ function renderSetBody() {
   }).join('');
   $('setB').querySelectorAll('input[type=range]').forEach(fill); updScanInfo(); updConvUI();
   if (c.id === 'diag') { diagBusy = false; diagFill(); }
-  if (c.id === 'look') lookDraw(); if (c.id === 'play') drawJoin(); if (c.id === 'sound') startDeck();
+  if (c.id === 'look') lookDraw(); if (c.id === 'backup') bkPaint(); if (c.id === 'play') drawJoin(); if (c.id === 'sound') startDeck();
 }
 const TINT_NAME = {ice: 'ICE BLUE', aurora: 'AURORA', sakura: 'SAKURA', twilight: 'TWILIGHT', noir: 'NOIR', gold: 'GOLD MEDAL'};
 function lookDraw() { // 見本の波形と時計
@@ -1558,6 +1558,8 @@ function bkReminder() {
   renderAll(); updateNp(); storage(); sizeRink(); document.body.classList.add('ready'); sched = schRead(); schSave();
   document.fonts?.ready.then(() => { fitName(); marquee(); });
   try { const r = JSON.parse(LS.get('prac') || 'null'); if (r?.t0) { pracOn = true; pracT0 = r.t0; pracLook(); } } catch {}
+  try { const m = sessionStorage.getItem('oba.restored'); if (m) { sessionStorage.removeItem('oba.restored'); toast(m, 7000); } } catch {}
+  if (LS.get('rst')) await rstClean().catch(() => {}); await healFiles().catch(e => logErr('save', e, 'heal'));
   setTimeout(scanSilence, 1500); setTimeout(hashBackfill, 4000);
   checkIntegrity().then(r => { if (!r.ok) { const n = r.noFile.length + r.orphan.length + r.badSkRef + r.badPlRef; logErr('db', 'integrity', String(n)); toast(t('integ.warn', {n}), 8000, {label: t('a.open'), run: () => openSettings('diag')}); } }).catch(e => logErr('db', e, 'integrity'));
   storageLevel().then(l => { if (l?.low) toast(t('store.low'), 7000); }); bkReminder();

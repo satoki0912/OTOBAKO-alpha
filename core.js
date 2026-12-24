@@ -1,7 +1,7 @@
 // おとばこα 中核(データ・再生・取り込み・バックアップ・変換)。画面は ui.js
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.9';
+const VERSION = '1.0.10';
 
 /* ========== 設定 ==========
    項目の名前は「おとばこ」と同じ。バックアップをどちらの版でも読めるように、αで使わない項目(skin など)も消さずに持っておく */
@@ -176,7 +176,7 @@ const run = (store, mode, fn) => new Promise((res, rej) => {
   const tr = db.transaction(store, mode);
   const out = fn(tr.objectStore(store));
   tr.oncomplete = () => res(out instanceof IDBRequest ? out.result : out);
-  tr.onerror = () => rej(tr.error);
+  tr.onerror = e => rej(tr.error || e.target?.error || new Error('write'));
   tr.onabort = () => rej(tr.error || new Error('abort'));
 });
 // 複数の入れ物をまとめて1回で書く(途中で失敗したら全部なかったことになる)
@@ -185,9 +185,11 @@ const runMulti = (stores, mode, fn) => new Promise((res, rej) => {
   let out;
   try { out = fn(...stores.map(n => tr.objectStore(n))); } catch (e) { try { tr.abort(); } catch {} rej(e); return; }
   tr.oncomplete = () => res(out instanceof IDBRequest ? out.result : out);
-  tr.onerror = () => rej(tr.error);
+  tr.onerror = e => rej(tr.error || e.target?.error || new Error('write'));
   tr.onabort = () => rej(tr.error || new Error('abort'));
 });
+// 人に見せる失敗の理由
+const errText = e => e?.name === 'QuotaExceededError' ? t('imp.quota') : /Blob\/File data/.test(e?.message || '') ? t('a.noBlob') : e?.message || String(e ?? '?');
 function dbFail(e) { logErr('save', e); if (e?.name === 'QuotaExceededError') errToast(t('saveFail')); }
 async function tx(store, mode, fn) {
   for (let a = 0; ; a++) {
@@ -428,6 +430,7 @@ async function importRun(list, opt) {
   const res = {added: [], skipped: 0, failed: [], warn: [], cancelled: false};
   if (guard()) return res;
   const files = [...list].filter(f => f.type.startsWith('audio/') || AUDIO_EXT.test(f.name));
+  const bk = !files.length && [...list].find(f => /\.otobako/i.test(f.name)); if (bk) { openSettings('backup'); bkRestore(bk); return res; }
   if (!files.length) { if (!opt.quiet) toast(t('noAudio')); return res; }
   impStop = false;
   const hashes = new Set(tracks.map(x => x.hash).filter(Boolean));
@@ -468,7 +471,7 @@ async function importRun(list, opt) {
       else if (!dur && !CONV_EXT.test(f.name)) res.warn.push({name: f.name, why: t('imp.unreadable')});
     } catch (e) {
       logErr('save', e, 'import');
-      res.failed.push({name: f.name, why: e?.name === 'QuotaExceededError' ? t('imp.quota') : (e?.message || String(e))});
+      res.failed.push({name: f.name, why: errText(e)});
       if (e?.name === 'QuotaExceededError') break;
     }
     if (n % 5 === 0) renderLib();
@@ -960,12 +963,14 @@ const bkMB = x => x >= 1e9 ? (x / 1e9).toFixed(2) + 'GB' : x >= 1e6 ? (x / 1e6).
 const kvAll = () => tx('kv', 'readonly', st => { const out = []; st.openCursor().onsuccess = e => { const c = e.target.result; if (c) { out.push([c.key, c.value]); c.continue(); } }; return out; });
 const bkCanShare = () => { try { return !!navigator.canShare?.({files: [new File(['x'], 'a' + BK_EXT, {type: 'application/octet-stream'})]}); } catch { return false; } };
 function bkStamp(d = new Date()) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; }
-function bkSet(msg, err) { const el = document.getElementById('bkMsg'); if (el) { el.textContent = msg || ''; el.classList.toggle('err', !!err); } }
-function bkProg(msg, p) {
-  bkSet(msg);
-  const w = document.getElementById('bkProgW'), bar = document.getElementById('bkBar');
-  if (w) w.hidden = p == null; if (bar && p != null) bar.style.width = Math.round(Math.min(1, p) * 100) + '%';
+// 進み具合と結果。最初の画面と設定の両方に置き場所があるので、どちらにも同じものを出す
+const bkSt = {m: '', e: false, p: null};
+function bkPaint() {
+  document.querySelectorAll('.bkmsg').forEach(el => { el.textContent = bkSt.m; el.classList.toggle('err', bkSt.e); });
+  document.querySelectorAll('.bkprog').forEach(el => { el.hidden = bkSt.p == null; }); document.querySelectorAll('.bkbar>i').forEach(el => { el.style.width = Math.round(Math.min(1, bkSt.p || 0) * 100) + '%'; });
 }
+function bkSet(msg, err) { bkSt.m = msg || ''; bkSt.e = !!err; bkPaint(); }
+function bkProg(msg, p) { bkSt.p = p; bkSet(msg); }
 // 中身が同じなので、「おとばこ」で保存したバックアップも数える
 const lastBk = () => { let o = 0; try { o = +localStorage.getItem('otobaco-lastbk') || 0; } catch {} return Math.max(+LS.get('lastbk') || 0, o); };
 const bkMarkDone = () => LS.set('lastbk', String(Date.now()));
@@ -1026,6 +1031,35 @@ async function bkReadHead(file) {
   head.base = 8 + n;
   return head;
 }
+/* Safari(iPhone・iPad)は、大きなファイルから切り出した一部を保存すると、切り出す前のファイル全体を保存してしまう。
+   1.0.9 までの復元では、1曲ごとにバックアップ全体が入り、音が出なくなっていた。
+   ・切り出したものは、必ず中身を読み出して、新しいファイルにしてから保存する(solid)
+   ・すでにそうなったものは、中のバックアップからその曲を取り出して直す(bkUnwrap, healFiles) */
+const solid = async (b, name, type) => new File([await b.arrayBuffer()], name || 'audio', {type: type || b.type || ''});
+const isBk = async b => b.size > 8 && new TextDecoder().decode(await b.slice(0, 4).arrayBuffer()) === BK_MAGIC;
+async function bkUnwrap(b, id) {
+  for (let k = 0; k < 8; k++) {
+    if (!(await isBk(b))) return k ? b : null;
+    let h; try { h = await bkReadHead(b); } catch { return null; }
+    const f = h.files.find(x => x.id === id); if (!f) return null; b = b.slice(h.base + f.off, h.base + f.off + f.size, f.type);
+  }
+  return null;
+}
+async function healFiles() {
+  if (bkBusy || impBusy) return; const bad = [];
+  for (const f of await getAll('files')) { const tr = byId(f.id); if (tr?.size && f.blob && f.blob.size !== tr.size && await isBk(f.blob)) bad.push(f); }
+  if (!bad.length) return; bkBusy = true; let ok = 0;
+  try {
+    for (const [i, f] of bad.entries()) {
+      toast(t('a.healing', {n: i + 1, m: bad.length}), 20000); const tr = byId(f.id);
+      try { const u = await bkUnwrap(f.blob, f.id); if (!u || u.size !== tr.size) continue; const n = await solid(u, f.blob.name || tr.file, u.type || f.blob.type); await put('files', {...f, blob: n}); ok++; }
+      catch (e) { logErr('save', e, 'heal'); if (e?.name === 'QuotaExceededError') break; }
+    }
+  } finally { bkBusy = false; }
+  logErr('save', 'healed', `${ok}/${bad.length}`);
+  if (qi >= 0 && bad.some(f => f.id === nowTid()) && !isPlaying() && !wantPlay) playAt(qi, false);
+  toast(ok ? t('a.healed', {n: ok}) : t('a.healNg', {n: bad.length}), 7000); storage();
+}
 // バックアップファイルが壊れていないか確かめる(書き込みはしない)。deep=音声の指紋まで照らし合わせる
 async function bkVerify(file, opt = {}) {
   const head = await bkReadHead(file);
@@ -1041,16 +1075,20 @@ async function bkVerify(file, opt = {}) {
   const noFile = head.tracks.filter(x => !ids.has(x.id)).length;
   if (noFile) warns.push(t('bk.v.noFile', {n: noFile}));
   if (!problems.length && opt.deep) {
-    let i = 0, bad = 0;
+    let i = 0, bad = 0, fixed = 0;
     for (const f of head.files) {
       if (opt.stop?.()) throw 'stop';
       opt.onProgress?.(++i, head.files.length);
+      const part = file.slice(head.base + f.off, head.base + f.off + f.size);
+      if (await isBk(part)) { // 音が出なくなった端末で作ったバックアップ。中から取り出せるなら、それを使う
+        const u = await bkUnwrap(part, f.id), sz = head.tracks.find(x => x.id === f.id)?.size; if (u && (!sz || u.size === sz)) { f.fix = true; f.real = u.size; fixed++; } else bad++; continue;
+      }
       if (!f.h) continue;
-      const h2 = await hashBlob(file.slice(head.base + f.off, head.base + f.off + f.size));
+      const h2 = await hashBlob(part);
       if (h2.startsWith('f:') === String(f.h).startsWith('f:') && h2 !== f.h) bad++;
       if (i % 4 === 0) await new Promise(r => setTimeout(r, 0));
     }
-    if (bad) problems.push(t('bk.v.hash', {n: bad}));
+    if (bad) problems.push(t('bk.v.hash', {n: bad})); if (fixed) warns.push(t('a.bkFixed', {n: fixed}));
   }
   return {head, problems, warns};
 }
@@ -1083,44 +1121,58 @@ async function bkRestoreCore(file) {
     const q = t('bk.confirm2', {date: isNaN(d) ? '?' : d.toLocaleString(L === 'ja' ? 'ja-JP' : undefined), a: head.tracks.length, b: head.skaters?.length || 0, c: head.playlists?.length || 0,
       A: tracks.length, B: skaters.length, C: pls.length}) + (S.bkAuto && (tracks.length || skaters.length || pls.length) ? '\n\n' + t('bk.autoNote') : '') + (v.warns.length ? '\n\n' + v.warns.join('\n') : '');
     if (!(await askBox(q + (hasOrig() ? '\n\n' + t('a.sharedRestore') : ''), {ok: t('a.restore')}))) return bkSet('');
-    const l = await storageLevel();
-    if (l && l.free < (head.total || 0) * 1.1 && !(await askBox(t('bk.space', {d: bkMB(head.total || 0)})))) return bkSet('');
-    if (!(await bkPre())) return;
-    const recs = head.files.map(f => ({id: f.id, blob: new File([file.slice(head.base + f.off, head.base + f.off + f.size, f.type)], f.name || f.id, {type: f.type})}));
-    await replaceAll({tracks: head.tracks, files: recs, playlists: head.playlists, skaters: head.skaters, kv: head.kv, settings: head.ls?.['otobako-settings'], logo: head.ls?.['oba.logo']});
-  } catch (e) { logErr('save', e, 'restore'); bkProg('', null); bkSet(t('bk.failSafe', {e: e?.message || e}), true); bkBusy = false; }
+    const have = new Map((await getAll('files')).map(f => [f.id, f.blob?.size])); for (const f of head.files) f.keep = !f.fix && !!f.h && have.get(f.id) === f.size && byId(f.id)?.hash === f.h && byId(f.id)?.size === f.size;
+    const need = head.files.reduce((x, f) => x + (f.keep ? 0 : (f.real || f.size) * 1.1), 0), l = await storageLevel();
+    if (l && l.free < need && !(await askBox(t('bk.space', {d: bkMB(need)})))) return bkSet('');
+    const pre = await bkPre(); if (!pre) return;
+    await replaceAll({head, file, pre, tracks: head.tracks, playlists: head.playlists, skaters: head.skaters, kv: head.kv, settings: head.ls?.['otobako-settings'], own: String(head.ver || '').startsWith('alpha-'), logo: head.ls?.['oba.logo']});
+  } catch (e) { logErr('save', e, 'restore'); bkProg('', null); if (e === 'stop') bkSet(t('bk.cancelled')); else bkSet(t('bk.failSafe', {e: errText(e)}), true); }
 }
 // 置き換える前に、いまのデータをファイルに保存する(設定でオンのとき)
 async function bkPre() {
   if (!S.bkAuto || !(tracks.length || skaters.length || pls.length)) return true;
-  try { bkProg(t('bk.autoMaking'), 0); const f = await bkMake((i, n) => bkProg(t('bk.autoMaking') + ` ${i}/${n}`, i / n)); bkDownload(f); bkMarkDone(); return true; }
+  try { bkProg(t('bk.autoMaking'), 0); const f = await bkMake((i, n) => bkProg(t('bk.autoMaking') + ` ${i}/${n}`, i / n)); bkDownload(f); bkMarkDone(); return f.name; }
   catch (e) { logErr('save', e, 'prebackup'); bkProg('', null); bkSet(t('bk.autoFail'), true); return false; }
 }
-// 全部を1回で書き換える。途中で失敗したら、いまのデータはそのまま残る
+/* 復元の書き込み。①まだ無い曲の音声を、1曲ずつ書いて確かめる(曲の一覧にはまだ出ないので、いまのデータはそのまま)
+   ②曲・スケーター・順番と、中身が変わる音声を、1回で入れ替える。途中で失敗したら①で足した分を消して、元のままにする。
+   Safari は、保存してある音声を別の場所へ写して元を消すと読めなくなることがあるので、写さずに必ず新しいファイルから書く */
+async function rstClean() { // ①の途中で閉じられたときの残り
+  let L; try { L = JSON.parse(LS.get('rst') || '[]'); } catch { L = []; } const has = new Set(tracks.map(x => x.id)), del = L.filter(id => !has.has(id)); if (del.length) await tx('files', 'readwrite', st => { del.forEach(k => st.delete(k)); }); LS.del('rst');
+}
+const LOOKS = ['snd', 'sndV', 'osMd', 'osLv', 'tint', 'op', 'club', 'wvs', 'tm', 'clk', 'splash', 'wake']; // αだけの設定
 async function replaceAll(src) {
   wantPlay = false; try { au.pause(); } catch {}
-  bkProg(t('bk.writing'), 1);
-  const trs = src.tracks.map(x => normTrack({...x})), before = {t: tracks.length, s: skaters.length, p: pls.length};
+  const {head, file} = src, trs = src.tracks.map(x => normTrack({...x})), before = {t: tracks.length, s: skaters.length, p: pls.length}, todo = head.files.filter(f => !f.keep), size = new Map(head.files.map(f => [f.id, f.real || f.size]));
+  const piece = async f => { let p = file.slice(head.base + f.off, head.base + f.off + f.size, f.type); if (f.fix) p = await bkUnwrap(p, f.id); return solid(p, f.name || f.id, f.type || p.type); };
+  const keys = await tx('files', 'readonly', st => st.getAllKeys()), had = new Set(keys), fresh = todo.filter(f => !had.has(f.id)), over = todo.filter(f => had.has(f.id));
+  bkProg(t('bk.writing'), 0); LS.set('rst', JSON.stringify(fresh.map(f => f.id))); let i = 0;
   try {
+    for (const f of fresh) {
+      if (bkStop) throw 'stop'; bkProg(t('a.writing', {n: ++i, m: todo.length}), i / todo.length);
+      const blob = await piece(f); await put('files', {id: f.id, blob}); const back = await getOne('files', f.id); if (back?.blob?.size !== size.get(f.id) || await isBk(back.blob)) throw new Error(t('imp.verify'));
+    }
+    const recs = []; for (const f of over) { if (bkStop) throw 'stop'; bkProg(t('a.writing', {n: ++i, m: todo.length}), i / todo.length); recs.push({id: f.id, blob: await piece(f)}); }
+    bkProg(t('bk.writing'), 1);
     await txm(Object.keys(STORES), 'readwrite', (ts, fs, ps, ss, kv) => {
-      ts.clear(); fs.clear(); ps.clear(); ss.clear(); kv.clear();
-      trs.forEach(x => ts.put(x)); src.files.forEach(x => fs.put(x));
+      ts.clear(); ps.clear(); ss.clear(); kv.clear(); keys.filter(k => !size.has(k)).forEach(k => fs.delete(k));
+      trs.forEach(x => ts.put(x)); recs.forEach(x => fs.put(x));
       (src.playlists || []).forEach(x => ps.put(x)); (src.skaters || []).forEach(x => ss.put(x));
       (src.kv || []).forEach(([k, val]) => kv.put(val, k));
     });
-  } catch (e) {
-    logErr('save', e, 'restore'); bkProg('', null);
-    bkSet(t('bk.failSafe', {e: e?.name === 'QuotaExceededError' ? t('imp.quota') : (e?.message || e)}), true); return false;
-  }
-  const chk = await checkIntegrity();
-  if (src.settings) { try { JSON.parse(src.settings); LS.set('settings', src.settings); if (src.logo) LS.set('logo', src.logo); } catch {} }
-  LS.set('seen', '1');
+  } catch (e) { await rstClean().catch(() => {}); throw e; }
+  LS.del('rst');
+  const chk = await checkIntegrity(), wrong = (await getAll('files')).filter(f => f.blob?.size !== size.get(f.id)).length;
+  if (src.settings) { try { const o = JSON.parse(src.settings); if (!src.own) for (const k of LOOKS) o[k] = S[k]; LS.set('settings', JSON.stringify(o)); if (src.logo) LS.set('logo', src.logo); } catch {} } // 「おとばこ」のバックアップでは、αだけの設定を残す
+  LS.set('seen', '1'); LS.del('wv');
   bkProg('', null);
   const sks = (src.skaters || []).length, pl = (src.playlists || []).length;
-  const same = chk.tracks === trs.length && chk.files === src.files.length && chk.skaters === sks && chk.playlists === pl;
-  bkSet(t(same ? 'bk.done2' : 'bk.doneDiff', {a: before.t, b: chk.tracks, c: before.s, d: chk.skaters, e: before.p, f: chk.playlists}) + (chk.noFile.length ? ' ' + t('bk.v.noFile', {n: chk.noFile.length}) : ''), !same);
-  logErr('save', 'restored', `${chk.tracks}/${chk.files}`);
-  setTimeout(() => location.reload(), 2200);
+  const same = !wrong && chk.tracks === trs.length && chk.files === head.files.length && chk.skaters === sks && chk.playlists === pl;
+  const msg = (wrong ? t('bk.v.hash', {n: wrong}) + ' ' : '') + t(same ? 'bk.done2' : 'bk.doneDiff', {a: before.t, b: chk.tracks, c: before.s, d: chk.skaters, e: before.p, f: chk.playlists}) + (chk.noFile.length ? ' ' + t('bk.v.noFile', {n: chk.noFile.length}) : '');
+  bkSet(msg, !same); logErr('save', 'restored', `${chk.tracks}/${chk.files}/${wrong}`);
+  const go = () => { try { sessionStorage.setItem('oba.noSplash', '1'); sessionStorage.setItem('oba.restored', msg); } catch {} leaveOk = true; location.reload(); };
+  // 復元前のデータを保存しているときは、保存の途中で画面を切り替えないよう、押してもらってから開き直す
+  if (typeof src.pre === 'string') openLayer('ask', `<p><b>${esc(msg)}</b></p><p>${esc(t('a.rstPre', {f: src.pre}))}</p><div class="sf"><button class="pri" data-x autofocus>OK</button></div>`, {back: 'mid', onClose: go}); else setTimeout(go, 1800);
   return true;
 }
 
@@ -1208,11 +1260,11 @@ async function oldMerge() {
   bkBusy = true; let done = false;
   try {
     const p = await oldPlan(d), files = [];
-    for (const x of p.addT) { const f = await idbRead(d, 'files', s => s.get(x.id)); if (f?.blob) files.push(f); }
+    for (const x of p.addT) { const f = await idbRead(d, 'files', s => s.get(x.id)); if (f?.blob) files.push({...f, blob: await solid(f.blob, f.blob.name)}); }
     const has = new Set(files.map(f => f.id));
     await txm(['tracks', 'files', 'skaters', 'playlists'], 'readwrite', (ts, fs, ss, ps) => { p.addT.filter(x => has.has(x.id)).forEach(x => ts.put(x)); files.forEach(f => fs.put(f)); p.putS.forEach(x => ss.put(x)); p.addP.forEach(x => ps.put(x)); });
     done = true;
-  } catch (e) { logErr('save', e, 'oldmerge'); toast(t('bk.failSafe', {e: e?.name === 'QuotaExceededError' ? t('imp.quota') : (e?.message || e)}), 7000); }
+  } catch (e) { logErr('save', e, 'oldmerge'); toast(t('bk.failSafe', {e: errText(e)}), 7000); }
   finally { d.close(); bkBusy = false; }
   if (done) { await syncShared(); toast(t('a.oldDone'), 4000); }
   return done;
