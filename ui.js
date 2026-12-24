@@ -147,8 +147,11 @@ new ResizeObserver(() => sizeRink()).observe($('rink'));
 const libOpen = () => view === 'songs' || view === 'sk';
 
 function applyLook() {
-  const h = document.documentElement.dataset; h.mode = S.mode; h.fs = S.fs; h.den = S.den; placeClock();
+  const h = document.documentElement.dataset; h.mode = S.mode; h.fs = S.fs; h.den = S.den; h.tint = S.tint; placeClock();
+  const c = $('clb'), i = c.querySelector('img'), l = logoImg(); c.hidden = !S.club.trim() && !l; i.hidden = !l; if (l) i.src = l; else i.removeAttribute('src'); c.querySelector('b').textContent = S.club.trim();
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = getComputedStyle(document.body).backgroundColor; });
 }
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => applyLook());
 function renderAll() { renderLibHead(); renderLib(); renderSk(); renderPl(); renderStage(); }
 
 /* ========== リンク(いま流れている人)==========
@@ -254,24 +257,30 @@ function uiTime() {
   $('tDur').textContent = fmt(au.duration || byId(nowTid())?.dur || byId(resolve(curP()?.ids[0] || '', curPl))?.dur || 0);
   const r = $('nRest'); if (!r) return;
   if (gapT) { r.textContent = Math.max(0, Math.ceil((gapEnd - Date.now()) / 1000)); $('nRestL').textContent = t('a.secTo'); }
-  else if (live && qi >= 0) { r.textContent = fmt(Math.max(0, end - cur)); $('nRestL').textContent = t('a.left'); }
+  else if (live && qi >= 0) { const el = S.tm === 'el'; r.textContent = fmt(Math.max(0, el ? cur - s0 : end - cur)); $('nRestL').textContent = t(el ? 'opt.tm.el' : 'a.left'); }
   else { const p = curP(); r.textContent = p?.ids.length ? fmt(entryDur(p.ids[firstIdx(p)], p.id)) : ''; $('nRestL').textContent = t('a.length'); }
 }
 setInterval(() => { if (gapT) uiTime(); }, 250);
 /* 曲の波形。流し終えた所は明るく、流さない所(無音カット・曲切りの先)はごく薄く描く */
 let wvV = null, wvId = null, wvAt = 0, wvKey = '';
-window.uiWave = () => { const id = nowTid(), v = waveOf(id); if (id === wvId && !!v === !!wvV) return; wvId = id; wvV = v; wvKey = ''; $('wvB').classList.toggle('has', !!v); if (v) { wvAt = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : performance.now(); (function grow() { drawWv(); if (performance.now() - wvAt < 460) requestAnimationFrame(grow); })(); } };
+window.uiWave = again => { const id = nowTid(), v = S.wvs === 'line' ? null : waveOf(id); if (!again && id === wvId && !!v === !!wvV) return; wvId = id; wvV = v; wvKey = ''; $('wvB').classList.toggle('has', !!v); if (v) { wvAt = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : performance.now(); (function grow() { drawWv(); if (performance.now() - wvAt < 460) requestAnimationFrame(grow); })(); } };
+// 波形を描く。a0〜a1 が流す範囲、at が今の位置(どれも左からの長さ)、k は現れるときの進み(0〜1)
+function paintWave(g, v, W, H, style, at, a0, a1, k, cols = ['#fff', '#ffffff59', '#ffffff21']) {
+  const m = H / 2, L = v.length, lv = (i, n) => { const p = Math.floor(i / n * L), q = Math.max(p + 1, Math.floor((i + 1) / n * L)); let x = 0; for (let j = p; j < q && j < L; j++) x = Math.max(x, v[j]); return x; }, ez = u => 1 - Math.pow(1 - Math.max(0, Math.min(1, k * 1.9 - u * 0.9)), 3);
+  if (style === 'soft') { // 1本のなめらかな帯
+    const n = Math.max(8, Math.floor(W / 7)), h = []; for (let i = 0; i <= n; i++) h.push(lv(Math.min(i, n - 1), n)); const s = h.map((x, i) => (h[Math.max(0, i - 1)] + 2 * x + h[Math.min(n, i + 1)]) / 4), y = i => Math.max(0.8, s[i] * (m - 1) * ez(i / n)), P = new Path2D(); P.moveTo(0, m - y(0));
+    for (let i = 0; i < n; i++) P.quadraticCurveTo(i / n * W, m - y(i), (i + 0.5) / n * W, m - (y(i) + y(i + 1)) / 2); P.lineTo(W, m - y(n)); P.lineTo(W, m + y(n)); for (let i = n; i > 0; i--) P.quadraticCurveTo(i / n * W, m + y(i), (i - 0.5) / n * W, m + (y(i) + y(i - 1)) / 2); P.lineTo(0, m + y(0)); P.closePath();
+    for (const [x0, x1, c] of [[0, a0, 2], [a0, Math.max(a0, Math.min(at, a1)), 0], [Math.max(a0, Math.min(at, a1)), a1, 1], [a1, W, 2]]) if (x1 > x0) { g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, H); g.clip(); g.fillStyle = cols[c]; g.fill(P); g.restore(); } return;
+  }
+  const P = W < 260 ? 3 : 4, n = Math.floor(W / P), S3 = [new Path2D(), new Path2D(), new Path2D()]; g.lineWidth = P / 2; g.lineCap = 'round';
+  for (let i = 0; i < n; i++) { const x = i * P + P / 2, h = Math.max(0.6, lv(i, n) * (m - 1.5) * ez(i / n)), l = S3[x < a0 || x > a1 ? 2 : x <= at ? 0 : 1]; l.moveTo(x, m - h); l.lineTo(x, m + h); }
+  for (const c of [1, 2, 0]) { g.strokeStyle = cols[c]; g.stroke(S3[c]); }
+}
 function drawWv() {
   if (!wvV) return; const cv = $('wv'), W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
-  const dpr = devicePixelRatio || 1, tr = byId(wvId), full = au.duration || tr?.dur || 0, at = $('seek').value / 1000 * W, a0 = full ? trS(tr) / full * W : 0, a1 = full && nowTid() === wvId ? curEndAt() / full * W : W, k = Math.min(1, (performance.now() - wvAt) / 420), key = [W, H, dpr, Math.round(at * dpr), a0 | 0, a1 | 0, k].join();
+  const dpr = devicePixelRatio || 1, tr = byId(wvId), full = au.duration || tr?.dur || 0, at = $('seek').value / 1000 * W, a0 = full ? trS(tr) / full * W : 0, a1 = full && nowTid() === wvId ? curEndAt() / full * W : W, k = Math.min(1, (performance.now() - wvAt) / 420), key = [W, H, dpr, Math.round(at * dpr), a0 | 0, a1 | 0, k, S.wvs].join();
   if (key === wvKey) return; wvKey = key; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-  const g = cv.getContext('2d'), P = W < 260 ? 3 : 4, n = Math.floor(W / P), m = H / 2; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.lineWidth = P / 2; g.lineCap = 'round';
-  const L = [new Path2D(), new Path2D(), new Path2D()];
-  for (let i = 0; i < n; i++) {
-    const x = i * P + P / 2, p = Math.floor(i / n * WVN), q = Math.max(p + 1, Math.floor((i + 1) / n * WVN)); let v = 0; for (let j = p; j < q; j++) v = Math.max(v, wvV[j]);
-    const e = Math.max(0, Math.min(1, k * 1.9 - i / n * 0.9)), h = Math.max(0.6, v * (m - 1.5) * (1 - Math.pow(1 - e, 3))), l = L[x < a0 || x > a1 ? 2 : x <= at ? 0 : 1]; l.moveTo(x, m - h); l.lineTo(x, m + h);
-  }
-  g.strokeStyle = '#ffffff59'; g.stroke(L[1]); g.strokeStyle = '#ffffff21'; g.stroke(L[2]); g.strokeStyle = '#fff'; g.stroke(L[0]);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); paintWave(g, wvV, W, H, S.wvs, at, a0, a1, k);
 }
 new ResizeObserver(() => { wvKey = ''; drawWv(); }).observe($('wv'));
 function curEndAt() { // 今の曲がどこで終わるか(秒)
@@ -294,6 +303,7 @@ $('bPrev').onclick = () => withConfirm($('bPrev'), goPrev);
 $('bStop').onclick = () => { emergencyStop(); renderStage(); };
 $('bAgain').onclick = () => withConfirm($('bAgain'), goAgain); $('bBack10').onclick = back10;
 au.addEventListener('emptied', () => setPP());
+au.addEventListener('playing', () => { const l = S.snd === 'os' && au.currentTime < trS(byId(nowTid())) + 1 && $('bSnd').querySelector('.oslogo'); if (l) { l.classList.remove('run'); void l.getBoundingClientRect(); l.classList.add('run'); } });
 $('seek').oninput = () => { seeking = true; fill($('seek')); drawWv(); $('tCur').textContent = fmt($('seek').value / 1000 * (au.duration || 0)); };
 $('seek').onchange = () => { seeking = false; seekTo($('seek').value / 1000 * (au.duration || 0)); };
 $('vol').oninput = () => setVol(+$('vol').value);
@@ -1192,10 +1202,11 @@ addEventListener('keydown', e => {
 const EQ_PRESETS = {flat: [0, 0, 0, 0, 0], bass: [6, 3, 0, 0, 1], vocal: [-2, 0, 3, 4, 2], rink: [-3, -2, 0, 2, 3], small: [4, 2, 0, 1, 2]};
 const SET = [
   {id: 'play', icon: 'play', items: [{type: 'join'}, {k: 'autoNext', type: 'sw'}, {k: 'cdOn', type: 'sw', extra: 'cd'}, {k: 'seekSec', type: 'seg', opts: [5, 10, 15]}, {k: 'speak', type: 'sw', extra: 'speakTest'}]},
+  {id: 'look', icon: 'palette', items: [{type: 'tint'}, {k: 'mode', type: 'seg', opts: ['auto', 'light', 'dark']}, {type: 'club'}, {k: 'op', type: 'seg', opts: ['full', 'edge', 'cut', 'off'], act: ['splashNow', 'a.look'], hide: () => S.op === 'off'}, {type: 'wvs'}, {type: 'clk'}, {k: 'tm', type: 'seg', opts: ['left', 'el']}, {type: 'lookRes'}]},
   {id: 'prac', icon: 'prac', items: [{k: 'pracLock', type: 'sw'}, {k: 'pracConfirm', type: 'sw'}, {type: 'prac'}]},
   {id: 'tracks', icon: 'note', items: [{k: 'silence', type: 'sw', extra: 'scan'}, {k: 'trackVol', type: 'sw'}, {k: 'smartSort', type: 'sw'}, {k: 'yomiOn', type: 'sw'}, {k: 'convQ', type: 'seg', opts: ['hi', 'lo'], extra: 'conv'}]},
   {id: 'sound', icon: 'eq', items: [{type: 'sound'}]},
-  {id: 'display', icon: 'eye', items: [{k: 'mode', type: 'seg', opts: ['auto', 'light', 'dark']}, {k: 'fs', type: 'seg', opts: ['s', 'm', 'l', 'xl']}, {k: 'den', type: 'seg', opts: ['compact', 'normal', 'comfy']}, {k: 'wake', type: 'sw'}, {k: 'splash', type: 'sw', act: ['splashNow', 'a.look']}, {k: 'nextBig', type: 'sw'}, {k: 'rowTime', type: 'seg', opts: ['clock', 'cum']}, {k: 'catView', type: 'seg', opts: ['list', 'icon']}, {k: 'catIcon', type: 'seg', opts: ['s', 'm', 'l'], when: () => S.catView === 'icon'}, {type: 'clk'}, {k: 'marquee', type: 'sw'}]},
+  {id: 'display', icon: 'eye', items: [{k: 'fs', type: 'seg', opts: ['s', 'm', 'l', 'xl']}, {k: 'den', type: 'seg', opts: ['compact', 'normal', 'comfy']}, {k: 'wake', type: 'sw'}, {k: 'nextBig', type: 'sw'}, {k: 'rowTime', type: 'seg', opts: ['clock', 'cum']}, {k: 'catView', type: 'seg', opts: ['list', 'icon']}, {k: 'catIcon', type: 'seg', opts: ['s', 'm', 'l'], when: () => S.catView === 'icon'}, {k: 'marquee', type: 'sw'}]},
   {id: 'backup', icon: 'backup', items: [{type: 'backup'}, {k: 'bkAuto', type: 'sw'}, {k: 'bkRemind', type: 'seg', opts: [0, 7, 14, 30]}]},
   {id: 'keys', icon: 'key', items: [{type: 'keys'}]},
   {id: 'lang', icon: 'globe', items: [{k: 'lang', type: 'seg', opts: ['ja', 'en', 'ko', 'zht', 'zhs']}]},
@@ -1211,19 +1222,24 @@ function openSettings(cat) {
     $('setB').addEventListener('click', onSetClick); $('setB').addEventListener('input', onSetInput);
   }
   renderSettings();
+  if (cat) $('setB').scrollTop = 0;
 }
 function renderSettings() {
   if (!setL) return;
-  $('setNav').innerHTML = SET.map(c => `<button data-c="${c.id}" class="${c.id === setCat ? 'on' : ''}">${ic(c.icon)}<span>${t(c.id === 'prac' ? 'a.prac' : 'cat.' + c.id)}</span></button>`).join(''); $('setNav').querySelector('.on')?.scrollIntoView({block: 'nearest', inline: 'center'}); renderSetBody();
+  $('setNav').innerHTML = SET.map(c => `<button data-c="${c.id}" class="${c.id === setCat ? 'on' : ''}">${ic(c.icon)}<span>${t(c.id === 'prac' ? 'a.prac' : c.id === 'look' ? 'a.lookT' : 'cat.' + c.id)}</span></button>`).join(''); $('setNav').querySelector('.on')?.scrollIntoView({block: 'nearest', inline: 'center'}); renderSetBody();
 }
 function swHtml(k) { return `<button class="sw${S[k] ? ' on' : ''}" data-sw="${k}" role="switch" aria-checked="${!!S[k]}" aria-label="${esc(t('set.' + k))}"><i></i></button>`; }
 const segHtml = (k, opts) => `<span class="seg">${opts.map(v => `<button data-seg="${k}" data-v="${v}" class="${String(S[k]) === String(v) ? 'on' : ''}">${esc(t('opt.' + k + '.' + v))}</button>`).join('')}</span>`;
 const setRow = (b, d, c, more = '') => `<div class="set-r"><div class="set-l"><b>${b}</b>${d ? `<span class="set-d">${d}</span>` : ''}</div><div class="set-c">${c || ''}</div>${more}</div>`;
 function renderSetBody() {
   if (!setL) return;
-  const c = SET.find(x => x.id === setCat); $('setT').textContent = t(c.id === 'prac' ? 'a.prac' : 'cat.' + c.id);
+  const c = SET.find(x => x.id === setCat); $('setT').textContent = t(c.id === 'prac' ? 'a.prac' : c.id === 'look' ? 'a.lookT' : 'cat.' + c.id);
   $('setB').innerHTML = c.items.filter(i => !i.when || i.when()).map(it => {
     if (it.type === 'clk') return `<div class="set-r clkr"><div class="set-l"><b>${t('a.clkT')}</b><span class="set-d">${t('a.clkD')}</span></div><div class="clks">${['digi', 'rect', 'round', 'none'].map(k => `<button data-clk="${k}" class="${S.clk === k ? 'on' : ''}" aria-pressed="${S.clk === k}"><span class="cv">${k === 'digi' ? `<b class="n">${clock(new Date())}</b>` : k === 'none' ? '<i class="no"></i>' : `<span class="ana">${face(k)}</span>`}</span>${t('a.clk.' + k)}</button>`).join('')}</div></div>`;
+    if (it.type === 'tint') return `<div class="tns" role="group" aria-label="${esc(t('a.tint'))}">${TINTS.map(k => `<button data-tn="${k}" data-tint="${k}" class="${S.tint === k ? 'on' : ''}" aria-pressed="${S.tint === k}"><span class="tm" aria-hidden="true"><i class="tr"><i></i><i></i></i><i class="to"><i></i><i></i><i></i></i><i class="td"><i></i><i></i></i></span><b>${TINT_NAME[k]}</b><small>${t('a.tint.' + k)}</small></button>`).join('')}</div>`;
+    if (it.type === 'club') { const l = logoImg(); return `<div class="set-r clubr"><div class="set-l"><b>${t('a.clubT')}</b><span class="set-d">${t('a.clubD')}</span></div><div class="clubf"><button class="lgb${l ? ' has' : ''}" data-act="logoPick" aria-label="${esc(t(l ? 'a.logoCh' : 'a.logoAdd'))}">${l ? `<img src="${l}" alt="">` : ic('add') + `<span>${t('a.logo')}</span>`}</button><input type="text" id="clubIn" maxlength="24" autocomplete="off" placeholder="${esc(t('a.clubPh'))}" value="${esc(S.club)}" aria-label="${esc(t('a.clubT'))}">${l ? `<button class="tx" data-act="logoDel">${t('a.logoDel')}</button>` : ''}</div></div>`; }
+    if (it.type === 'wvs') return `<div class="set-r clkr"><div class="set-l"><b>${t('a.wvsT')}</b><span class="set-d">${t('a.wvsD')}</span></div><div class="clks wvs">${['bar', 'soft', 'line'].map(k => `<button data-wvs="${k}" class="${S.wvs === k ? 'on' : ''}" aria-pressed="${S.wvs === k}"><span class="cv">${k === 'line' ? '<i class="ln"><i></i></i>' : `<canvas data-wvc="${k}"></canvas>`}</span>${t('a.wvs.' + k)}</button>`).join('')}</div></div>`;
+    if (it.type === 'lookRes') return `<div class="set-r"><button class="q" data-act="lookRes">${ic('undo')}${t('a.lookRes')}</button></div>`;
     if (it.type === 'join') return joinHtml(); if (it.type === 'sound') return soundHtml();
     if (it.type === 'keys') return `<p class="set-d">${t('keysDesc')}</p>` + Object.keys(KEY_DEF).map(a => setRow(t('act.' + a), '', `<kbd class="${keyCap === a ? 'cap' : ''}">${keyCap === a ? t('pressKey') : S.keys[a] ? esc(keyLabel(S.keys[a])) : t('unset')}</kbd><button class="q sm" data-key="${a}">${t('change')}</button>`)).join('') + `<div class="set-r"><button class="q" data-act="keysReset">${t('resetDefault')}</button></div>`;
     if (it.type === 'backup') return setRow(t('bk.exp'), `${t('a.bkExpD')}<br>${t('bk.sum2', {a: tracks.length, b: skaters.length, c: pls.length, d: bkMB(tracks.reduce((x, y) => x + (y.size || 0), 0))})}<br>${esc(bkLastText())}`, `<button class="pri" data-act="bkSave">${ic('backup')}${t('bk.save')}</button>${bkCanShare() ? `<button class="q" data-act="bkShare">${ic('share')}${t('bk.share')}</button>` : ''}`)
@@ -1240,14 +1256,26 @@ function renderSetBody() {
     if (it.extra === 'conv') more = `<div class="set-sub" id="ffInfo"></div>`;
     if (it.extra === 'scan' && S.silence) more = `<div class="set-sub"><span id="scanInfo"></span><button class="q sm" data-act="scan">${t('scanNow')}</button></div>`;
     if (it.extra === 'speakTest' && S.speak) more = `<div class="set-sub"><span>${t('speakNote')}</span><button class="q sm" data-act="speakTest">${t('speakTest')}</button></div>`;
-    return setRow(t('set.' + k), t('set.' + k + '.d'), it.type === 'sw' ? (it.act ? `<button class="q" data-act="${it.act[0]}">${ic('play')}${t(it.act[1])}</button>` : '') + swHtml(k) : segHtml(k, it.opts), more);
+    return setRow(t('set.' + k), t('set.' + k + '.d'), (it.act && !it.hide?.() ? `<button class="q" data-act="${it.act[0]}">${ic('play')}${t(it.act[1])}</button>` : '') + (it.type === 'sw' ? swHtml(k) : segHtml(k, it.opts)), more);
   }).join('');
   $('setB').querySelectorAll('input[type=range]').forEach(fill); updScanInfo(); updConvUI();
   if (c.id === 'diag') { diagBusy = false; diagFill(); }
-  if (c.id === 'display') setHands(new Date()); if (c.id === 'play') drawJoin(); if (c.id === 'sound') startDeck();
+  if (c.id === 'look') lookDraw(); if (c.id === 'play') drawJoin(); if (c.id === 'sound') startDeck();
 }
+const TINT_NAME = {ice: 'ICE BLUE', aurora: 'AURORA', sakura: 'SAKURA', twilight: 'TWILIGHT', noir: 'NOIR', gold: 'GOLD MEDAL'};
+function lookDraw() { // 見本の波形と時計
+  setHands(new Date()); const v = waveOf(nowTid()) || Array.from({length: 120}, (_, i) => 0.24 + 0.62 * Math.abs(Math.sin(i * 0.071) * Math.sin(i * 0.39 + 1)) + 0.12 * Math.sin(i * 1.7));
+  document.querySelectorAll('[data-wvc]').forEach(cv => { const W = cv.clientWidth, H = cv.clientHeight, d = devicePixelRatio || 1; cv.width = W * d; cv.height = H * d; const g = cv.getContext('2d'); g.scale(d, d); paintWave(g, v, W, H, cv.dataset.wvc, W * 0.42, 0, W, 1); });
+  const n = $('clubIn'); if (n) { n.oninput = () => { S.club = n.value; saveS(); applyLook(); }; n.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) n.blur(); e.stopPropagation(); }; }
+}
+function setTint(k) { S.tint = k; saveS(); applyLook(); document.querySelectorAll('[data-tn]').forEach(b => { const on = b.dataset.tn === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+$('fLogo').onchange = async e => { // 小さくして、この端末に覚える
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = URL.createObjectURL(f), im = new Image();
+  try { im.src = u; await im.decode(); const w0 = im.naturalWidth || 256, h0 = im.naturalHeight || 256, k = Math.min(1, 256 / Math.max(w0, h0)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w0 * k)); cv.height = Math.max(1, Math.round(h0 * k)); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cv.width, cv.height); LS.set('logo', cv.toDataURL('image/png')); if (!logoImg()) throw 0; applyLook(); renderSetBody(); toast(t('a.logoOk')); }
+  catch { toast(t('a.logoNg'), 4000); } URL.revokeObjectURL(u);
+};
 function setVal(k, v) {
-  S[k] = v; saveS();
+  S[k] = v; if (k === 'op') S.splash = v !== 'off'; saveS();
   if (['mode', 'fs', 'den', 'clock'].includes(k)) { applyLook(); requestAnimationFrame(sizeRink); }
   if (k === 'lang') { L = v; relabel(); renderSettings(); return; }
   if (k === 'trackVol') applyTrackGain();
@@ -1264,12 +1292,15 @@ function onSetClick(e) {
   if (d.key) { keyCap = d.key; b.blur(); return renderSetBody(); }
   if (d.eqp) { S.eq = EQ_PRESETS[d.eqp].slice(); saveS(); applyEq(); return renderSetBody(); }
   if (d.clk) { S.clk = d.clk; S.clock = d.clk !== 'none'; saveS(); placeClock(); return renderSetBody(); }
+  if (d.tn) return setTint(d.tn); if (d.wvs) { S.wvs = d.wvs; saveS(); uiWave(true); return renderSetBody(); }
   if (d.snd) return setSnd(d.snd); if (d.osm) return setOsMd(d.osm); if (d.lv) { S.osLv = d.lv; deckAt = performance.now(); saveS(); applyEq(); return renderSetBody(); }
   const a = d.act; if (!a) return;
   if (a === 'keysReset') { S.keys = {...KEY_DEF}; saveS(); renderSetBody(); }
   if (a === 'tut') { setL.close(); openTut(0); } if (a === 'scan') scanSilence(true); if (a === 'ffPrep') ffPrepare(); if (a === 'convAll') convert(tracks.filter(needsConv).map(x => x.id));
   if (a === 'bkSave') bkExport(false); if (a === 'bkShare') bkExport(true); if (a === 'bkCancel') bkStop = true; if (a === 'oldAdd') oldAdd(); if (a === 'oldDel') oldDel();
   if (a === 'bkPick' || a === 'bkCheck') { bkMode = a === 'bkPick' ? 'restore' : 'check'; $('fBk').click(); }
+  if (a === 'logoPick') $('fLogo').click(); if (a === 'logoDel') { LS.del('logo'); applyLook(); renderSetBody(); }
+  if (a === 'lookRes') askBox(t('a.lookResQ'), {ok: t('a.lookResOk')}).then(y => { if (!y) return; Object.assign(S, {tint: 'ice', mode: 'auto', op: 'full', splash: true, wvs: 'bar', clk: 'digi', clock: true, tm: 'left'}); saveS(); applyLook(); uiWave(true); renderAll(); renderSetBody(); });
   if (a === 'splashNow') { setL.close(); playSplash(); }
   if (a === 'speakTest') speakName({name: t('ex.skA')}, 'FP');
   if (a.startsWith('diag') || a === 'cacheRebuild') diagAct(a);

@@ -1,7 +1,7 @@
 // おとばこα 中核(データ・再生・取り込み・バックアップ・変換)。画面は ui.js
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.7';
+const VERSION = '1.0.8';
 
 /* ========== 設定 ==========
    項目の名前は「おとばこ」と同じ。バックアップをどちらの版でも読めるように、αで使わない項目(skin など)も消さずに持っておく */
@@ -11,6 +11,7 @@ const DEF = {
   yomiOn: false, catView: 'list', catIcon: 'm', cdOn: false, cdSec: 5,
   pracLock: true, pracConfirm: true, bkAuto: true, bkRemind: 14, updMode: 'ask',
   eqOn: true, eq: [0, 0, 0, 0, 0], snd: null, osMd: 'pure', osLv: 'mid', // snd: os=OTOBAKOsound / eq=自分で調整 / off=そのまま
+  tint: 'ice', op: null, club: '', wvs: 'bar', tm: 'left', // きせかえ。op: full=フル / edge=エッジ / cut=カット / off=なし、wvs: bar=波形 / soft=なめらか / line=線、tm: left=残り / el=経過
   splash: true, wake: true, nextBig: true, speak: false, clock: true, clk: null, // clk: digi=デジタル / rect=角丸のアナログ / round=丸い掛け時計 / none=なし
   marquee: true,
   mode: 'auto', fs: 'm', den: 'normal', rowTime: 'clock',
@@ -23,6 +24,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem('oba.' + k, v); } catch {} },
   del(k) { try { localStorage.removeItem('oba.' + k); } catch {} }
 };
+const TINTS = ['ice', 'aurora', 'sakura', 'twilight', 'noir', 'gold'], logoImg = () => { const v = LS.get('logo') || ''; return /^data:image\/(webp|png);/.test(v) ? v : ''; }; // クラブのロゴは、設定とは別に覚える
 let S = {...DEF};
 // αの設定がまだ無いときは、「おとばこ」の設定(音質・キー操作など)から始める。その後の設定は別々に覚える
 try { Object.assign(S, JSON.parse(LS.get('settings') || localStorage.getItem('otobako-settings') || '{}')); } catch {}
@@ -32,6 +34,7 @@ if (!Array.isArray(S.eq) || S.eq.length !== 5) S.eq = [0, 0, 0, 0, 0];
 if (!S.sndV) { if (S.snd !== 'eq' || !S.eq.some(Boolean)) { S.snd = 'os'; S.eqOn = false; } S.sndV = 1; }
 if (!['os', 'eq', 'off'].includes(S.snd)) S.snd = 'os'; if (!OS_MODES.includes(S.osMd)) S.osMd = 'pure';
 if (!['digi', 'rect', 'round', 'none'].includes(S.clk)) S.clk = S.clock === false ? 'none' : 'digi';
+if (!['full', 'edge', 'cut', 'off'].includes(S.op)) S.op = S.splash === false ? 'off' : 'full'; if (!TINTS.includes(S.tint)) S.tint = 'ice'; if (!['bar', 'soft', 'line'].includes(S.wvs)) S.wvs = 'bar'; if (typeof S.club !== 'string') S.club = '';
 const saveS = () => LS.set('settings', JSON.stringify(S));
 saveS();
 
@@ -75,6 +78,7 @@ const P = {
   cut:'<circle cx="6.5" cy="6.5" r="2.7"/><circle cx="6.5" cy="17.5" r="2.7"/><path d="M8.6 8.3 20 18M8.6 15.7 20 6"/>',
   lib:'<path d="M4 5h4v14H4zM10 5h4v14h-4zM16.2 5.6l3.8-1 3 13.6-3.8 1z"/>',
   eq:'<path d="M5 20v-6M5 10V4M12 20v-9M12 7V4M19 20v-4M19 12V4M2.5 14h5M9.5 7h5M16.5 16h5"/>',
+  palette:'<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.1-.5-1.4.3-2.6 1.9-2.6H17a4 4 0 0 0 4-4C21 7 17 3 12 3z"/><circle class="f" cx="7.6" cy="11.6" r="1.15"/><circle class="f" cx="11" cy="7.6" r="1.15"/><circle class="f" cx="15.8" cy="8.8" r="1.15"/>',
   eye:'<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   key:'<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.5M9.5 10h.5M13 10h.5M16.5 10h1M7 14h10"/>',
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9S14.6 18.4 12 21c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
@@ -970,7 +974,7 @@ function bkLastText() {
 }
 async function bkMake(onProg) {
   const files = await getAll('files'), kv = await kvAll();
-  const ls = {'otobako-settings': JSON.stringify(S), 'otobako-tut': '1'}; // 設定は「おとばこ」の名前で入れる
+  const ls = {'otobako-settings': JSON.stringify(S), 'otobako-tut': '1'}; if (logoImg()) ls['oba.logo'] = logoImg(); // 設定は「おとばこ」の名前で入れる
   const hmap = new Map(tracks.map(x => [x.id, x.hash]));
   let off = 0, i = 0; const parts = [], fl = [];
   for (const f of files) {
@@ -1080,7 +1084,7 @@ async function bkRestoreCore(file) {
     if (l && l.free < (head.total || 0) * 1.1 && !(await askBox(t('bk.space', {d: bkMB(head.total || 0)})))) return bkSet('');
     if (!(await bkPre())) return;
     const recs = head.files.map(f => ({id: f.id, blob: new File([file.slice(head.base + f.off, head.base + f.off + f.size, f.type)], f.name || f.id, {type: f.type})}));
-    await replaceAll({tracks: head.tracks, files: recs, playlists: head.playlists, skaters: head.skaters, kv: head.kv, settings: head.ls?.['otobako-settings']});
+    await replaceAll({tracks: head.tracks, files: recs, playlists: head.playlists, skaters: head.skaters, kv: head.kv, settings: head.ls?.['otobako-settings'], logo: head.ls?.['oba.logo']});
   } catch (e) { logErr('save', e, 'restore'); bkProg('', null); bkSet(t('bk.failSafe', {e: e?.message || e}), true); bkBusy = false; }
 }
 // 置き換える前に、いまのデータをファイルに保存する(設定でオンのとき)
@@ -1106,7 +1110,7 @@ async function replaceAll(src) {
     bkSet(t('bk.failSafe', {e: e?.name === 'QuotaExceededError' ? t('imp.quota') : (e?.message || e)}), true); return false;
   }
   const chk = await checkIntegrity();
-  if (src.settings) { try { JSON.parse(src.settings); LS.set('settings', src.settings); } catch {} }
+  if (src.settings) { try { JSON.parse(src.settings); LS.set('settings', src.settings); if (src.logo) LS.set('logo', src.logo); } catch {} }
   LS.set('seen', '1');
   bkProg('', null);
   const sks = (src.skaters || []).length, pl = (src.playlists || []).length;
